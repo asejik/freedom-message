@@ -53,3 +53,18 @@ export function rankSermons<T extends ScorableSermon>(sermons: T[], topic: strin
     return new Date(b.date_preached).getTime() - new Date(a.date_preached).getTime();
   });
 }
+
+// The church calls its two senior pastors "Daddy" and "Mummy"; no one else is named so.
+const DADDY = 'Apostle Muyiwa Areo';
+const MUMMY = 'Pastor Temitope Areo';
+const PREACHER_ALIASES: Record<string, string> = {
+  'daddy': DADDY, 'dad': DADDY, 'papa': DADDY, 'pops': DADDY, 'daddy go': DADDY, 'daddy g o': DADDY,
+  'mummy': MUMMY, 'mum': MUMMY, 'mommy': MUMMY, 'mom': MUMMY, 'mama': MUMMY, 'mummy go': MUMMY, 'mummy g o': MUMMY,
+};
+
+/** Maps a church nickname ("Daddy", "our Mummy", "Daddy G.O.") to the preacher's real name; other names pass through. */
+export function resolvePreacher(name: string | null): string | null {
+  if (!name) return null;
+  const key = name.toLowerCase().replace(/[^a-z]+/g, ' ').trim().replace(/^(our|my) /, '');
+  return PREACHER_ALIASES[key] ?? name;
+}

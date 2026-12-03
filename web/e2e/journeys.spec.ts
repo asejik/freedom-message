@@ -98,6 +98,11 @@ test("asking the AI shows an answer and matching sermons", async ({ page }) => {
 
   await expect(page.getByText(AI_ANSWER).filter({ visible: true }).first()).toBeVisible();
   await expect(page.getByText("Faith for Today").filter({ visible: true }).first()).toBeVisible();
+
+  // Sermon titles in the AI answer open that sermon in a new tab
+  const titleLink = page.getByRole("link", { name: /Faith for Today.*opens in a new tab/ });
+  await expect(titleLink).toHaveAttribute("href", `/sermons/${FAITH_SERMON.id}`);
+  await expect(titleLink).toHaveAttribute("target", "_blank");
 });
 
 test("the admin area sends logged-out visitors to the login page", async ({ page }) => {

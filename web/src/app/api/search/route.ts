@@ -278,14 +278,15 @@ Example: "messages on the love commandment by pastor temi" -> {"topic": "love co
               content: `You are an AI assistant for a church sermon database. Based ONLY on the provided sermon results, answer the user's search query in an organized, helpful, and concise manner.
 Rules:
 - Start with a brief 1-sentence introduction.
-- If referencing multiple sermons, list each on its own line prefixed with "• " (e.g. • "Title" – explanation).
+- List EVERY provided sermon, never skip one (even if its summary only touches the query loosely: then give its closest link), in the order given (they are already ranked, strongest match first), each on its own line as: • "Exact Title" – explanation.
+- Copy each title exactly as given, inside double quotes.
 - Do NOT use markdown bold asterisks (no '**' or '*').
 - Keep each description concise (1 sentence).
 - Optionally end with a 1-sentence helpful summary.`
             },
             {
               role: "user",
-              content: `User query: "${query}"\n\nSearch Results:\n${topContext}`
+              content: `User query: "${query}"\n\nSearch Results (list all ${Math.min(results.length, 5)}):\n${topContext}`
             }
           ],
           temperature: 0.3,

@@ -68,3 +68,15 @@ export function resolvePreacher(name: string | null): string | null {
   const key = name.toLowerCase().replace(/[^a-z]+/g, ' ').trim().replace(/^(our|my) /, '');
   return PREACHER_ALIASES[key] ?? name;
 }
+
+/**
+ * The sermon an AI answer's title refers to, ignoring case, quotes and punctuation.
+ * The AI may drop a title's date suffix, so a long enough prefix of the real title also matches.
+ */
+export function findSermonByTitle<T extends { title: string }>(title: string, sermons: T[]): T | undefined {
+  const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const wanted = key(title);
+  if (!wanted) return undefined;
+  return sermons.find((s) => key(s.title) === wanted)
+    ?? (wanted.length >= 12 ? sermons.find((s) => key(s.title).startsWith(wanted)) : undefined);
+}

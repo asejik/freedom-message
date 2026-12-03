@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rankSermons, resolvePreacher, scoreSermon, topicWords } from "@/lib/search";
+import { findSermonByTitle, rankSermons, resolvePreacher, scoreSermon, topicWords } from "@/lib/search";
 
 describe("topicWords", () => {
   it("splits a topic into lowercase words", () => {
@@ -73,5 +73,26 @@ describe("resolvePreacher", () => {
     expect(resolvePreacher("temi")).toBe("temi");
     expect(resolvePreacher("Daddy Temi")).toBe("Daddy Temi");
     expect(resolvePreacher(null)).toBeNull();
+  });
+});
+
+describe("findSermonByTitle", () => {
+  const sermons = [
+    { id: "a", title: "Faith" },
+    { id: "b", title: "Dealing With Difficult Times 4; Creating an Atmosphere (28-02-2024)" },
+  ];
+
+  it("matches ignoring case, quotes and punctuation", () => {
+    expect(findSermonByTitle('“faith”', sermons)?.id).toBe("a");
+  });
+
+  it("matches a title the AI shortened by dropping the date", () => {
+    expect(findSermonByTitle('"Dealing With Difficult Times 4; Creating an Atmosphere"', sermons)?.id).toBe("b");
+  });
+
+  it("finds nothing for an unknown or too-short title", () => {
+    expect(findSermonByTitle("Healing Grace", sermons)).toBeUndefined();
+    expect(findSermonByTitle("Deal", sermons)).toBeUndefined();
+    expect(findSermonByTitle('""', sermons)).toBeUndefined();
   });
 });

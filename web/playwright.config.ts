@@ -8,8 +8,8 @@ const PORT = 3100;
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
-  // Two browsers at a time: more starves the single local production server (and WSL)
-  workers: 2,
+  // Two browsers on CI; one locally, where a 2-core laptop times out the axe scans with two
+  workers: process.env.CI ? 2 : 1,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: "list",

@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { SermonCard } from "@/components/sermons/SermonCard";
 import { Loader2, X, Sparkles } from "lucide-react";
 import type { SermonWithRelations } from "@/types/database";
+import { findSermonByTitle } from "@/lib/search";
 
 const THINKING_MESSAGES = [
   "Analyzing your request...",
@@ -13,7 +14,7 @@ const THINKING_MESSAGES = [
   "Generating conversational response..."
 ];
 
-function FormattedAIAnswer({ text }: { text: string }) {
+function FormattedAIAnswer({ text, sermons }: { text: string; sermons: SermonWithRelations[] }) {
   if (!text) return null;
 
   // Normalize line breaks and remove raw markdown bold asterisks
@@ -63,11 +64,24 @@ function FormattedAIAnswer({ text }: { text: string }) {
             const separatorMatch = bullet.match(/^([“"'].+?[”"']|[^\–\—\-:]+?)(\s*[\–\—\-:]\s*)(.+)$/);
             if (separatorMatch) {
               const [, title, , desc] = separatorMatch;
+              const sermon = findSermonByTitle(title, sermons);
               return (
                 <li key={`bullet-${idx}`} className="flex items-start gap-3">
                   <span className="w-2 h-2 rounded-full bg-blue-400 mt-2 shrink-0 shadow-sm shadow-blue-400/50" />
                   <div className="text-white/90">
-                    <span className="font-semibold text-white">{title.trim()}</span>
+                    {sermon ? (
+                      <a
+                        href={`/sermons/${sermon.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-semibold text-white underline decoration-white/30 underline-offset-4 hover:text-blue-400 hover:decoration-blue-400"
+                      >
+                        {title.trim()}
+                        <span className="sr-only"> (opens in a new tab)</span>
+                      </a>
+                    ) : (
+                      <span className="font-semibold text-white">{title.trim()}</span>
+                    )}
                     <span className="text-white/40 mx-2">—</span>
                     <span className="text-white/80">{desc.trim()}</span>
                   </div>
@@ -214,7 +228,7 @@ export default function AskAIPage() {
                     <h3 className="text-base sm:text-lg font-bold text-white mb-2.5 flex items-center gap-2">
                       <span>AI Answer</span>
                     </h3>
-                    <FormattedAIAnswer text={answer} />
+                    <FormattedAIAnswer text={answer} sermons={results} />
                   </div>
                 </div>
               </div>

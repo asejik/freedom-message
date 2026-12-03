@@ -122,7 +122,9 @@ function handleSupabase(route: Route) {
  */
 export async function mockBackend(page: Page) {
   await page.route("**/api/sermons**", handleCatalog);
-  await page.route("**/api/search**", (route) => json(route, { answer: AI_ANSWER, results: SERMONS.slice(0, 2) }));
+  await page.route("**/api/search**", (route) =>
+    json(route, { answer: `${AI_ANSWER}\n• "${SERMONS[0].title}" – How to live by faith now.`, results: SERMONS.slice(0, 2) })
+  );
   await page.route("**/api/admin/overview**", (route) =>
     json(route, {
       metrics: {

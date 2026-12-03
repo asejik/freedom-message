@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rankSermons, scoreSermon, topicWords } from "@/lib/search";
+import { rankSermons, resolvePreacher, scoreSermon, topicWords } from "@/lib/search";
 
 describe("topicWords", () => {
   it("splits a topic into lowercase words", () => {
@@ -57,5 +57,21 @@ describe("rankSermons", () => {
     const ranked = rankSermons(input, "faith", ["faith"]);
     expect(ranked.map((s) => s.title)).toEqual(["Faith for Tomorrow", "Faith for Today", "Unrelated"]);
     expect(input[0].title).toBe("Unrelated");
+  });
+});
+
+describe("resolvePreacher", () => {
+  it("maps Daddy and Mummy nicknames to the senior pastors", () => {
+    expect(resolvePreacher("Daddy")).toBe("Apostle Muyiwa Areo");
+    expect(resolvePreacher("our dad")).toBe("Apostle Muyiwa Areo");
+    expect(resolvePreacher("Daddy G.O.")).toBe("Apostle Muyiwa Areo");
+    expect(resolvePreacher("Mummy")).toBe("Pastor Temitope Areo");
+    expect(resolvePreacher("my mum")).toBe("Pastor Temitope Areo");
+  });
+
+  it("leaves other names and null unchanged", () => {
+    expect(resolvePreacher("temi")).toBe("temi");
+    expect(resolvePreacher("Daddy Temi")).toBe("Daddy Temi");
+    expect(resolvePreacher(null)).toBeNull();
   });
 });

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import Groq from 'groq-sdk';
 import { supabase, SERMON_CARD_SELECT } from '@/lib/supabase';
 import type { SermonWithRelations } from '@/types/database';
-import { topicWords, rankSermons } from '@/lib/search';
+import { topicWords, rankSermons, resolvePreacher } from '@/lib/search';
 import { recordError } from '@/lib/server/logs';
 
 const GROQ_TIMEOUT_MS = 15_000;
@@ -180,6 +180,7 @@ export async function GET(request: Request) {
                 role: "system",
                 content: `You are a search intent extractor for a church sermon database.
 Extract the core topic from the user's query (1 to 3 words max), and the preacher's name (if mentioned).
+"Daddy", "Dad", "Mummy", "Mum" and similar nicknames are preachers: return them as "preacher", never as part of "topic".
 IMPORTANT: "topic" MUST be a short phrase or keyword (e.g. "faith", "love commandment", "healing", "vision"). Do NOT return long sentences.
 Return a strict JSON object with EXACTLY two keys: "topic" (string) and "preacher" (string | null).
 Example: "messages on the love commandment by pastor temi" -> {"topic": "love commandment", "preacher": "temi"}`
@@ -192,7 +193,7 @@ Example: "messages on the love commandment by pastor temi" -> {"topic": "love co
 
           const parsed = JSON.parse(completion.choices[0].message.content || '{}');
           if (parsed.topic) intent.topic = parsed.topic;
-          if (parsed.preacher) intent.preacher = parsed.preacher;
+          if (parsed.preacher) intent.preacher = resolvePreacher(parsed.preacher);
         } catch (groqErr) {
           console.warn("[SEARCH API WARN] Groq intent extraction failed, using raw query:", groqErr);
         }
@@ -211,22 +212,25 @@ Example: "messages on the love commandment by pastor temi" -> {"topic": "love co
 
     // 3a. Preferred: full-text search across titles, summaries AND transcripts, ranked in the database
     let results = safeTopic ? await searchByFullText(safeTopic, intent.preacher, baseSelect) : null;
+    // Nothing by that preacher (an unknown name or nickname): search everyone instead
+    if (results?.length === 0 && intent.preacher) {
+      results = await searchByFullText(safeTopic, null, baseSelect);
+    }
 
     // 3b. Fallback (database search function not installed, or it failed): match words in titles and summaries
     if (results === null) {
-      // Use !inner for preacher join when filtering by preacher
-      const searchSelect = intent.preacher
-        ? baseSelect.replace('preachers(id, name)', 'preachers!inner(id, name)')
-        : baseSelect;
-
       // Match words individually so "holy spirit baptism" finds "The Baptism of the Holy Spirit"
       const wordMatch = (word: string) => `title.ilike.%${word}%,ai_summary.ilike.%${word}%`;
 
       // Fetch a focused candidate pool (top 50 is sufficient since we keep top 20 after scoring)
-      const runQuery = (orFilter: string) => {
+      const runQuery = (orFilter: string, preacher = intent.preacher) => {
+        // Use !inner for preacher join when filtering by preacher
+        const searchSelect = preacher
+          ? baseSelect.replace('preachers(id, name)', 'preachers!inner(id, name)')
+          : baseSelect;
         let dbQuery = supabase.from('sermons').select(searchSelect).or(orFilter);
-        if (intent.preacher) {
-          dbQuery = dbQuery.ilike('preachers.name', `%${intent.preacher}%`);
+        if (preacher) {
+          dbQuery = dbQuery.ilike('preachers.name', `%${preacher}%`);
         }
         return dbQuery.order('date_preached', { ascending: false }).limit(50);
       };
@@ -241,6 +245,11 @@ Example: "messages on the love commandment by pastor temi" -> {"topic": "love co
       // No sermon has every word: fall back to any of them (scoring ranks those matching more words first)
       if (!error && (data?.length ?? 0) === 0 && words.length > 1) {
         ({ data, error } = await runQuery(words.map(wordMatch).join(',')));
+      }
+
+      // Nothing by that preacher (an unknown name or nickname): search everyone instead
+      if (!error && (data?.length ?? 0) === 0 && intent.preacher) {
+        ({ data, error } = await runQuery(words.length > 1 ? words.map(wordMatch).join(',') : allWordsFilter, null));
       }
 
       if (error) {

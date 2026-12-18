@@ -58,6 +58,9 @@ const DETAIL_FIELDS = {
 
 export const AI_ANSWER = "Here are sermons that speak to your question about faith.";
 
+// A made-up passcode for the mocked transcripts sign-in. Never put the real one here: this repo is public.
+export const TEST_TRANSCRIPTS_PASSCODE = "unit-test-passcode-123";
+
 // ── Request handlers ─────────────────────────────────────────────────────────
 
 const json = (route: Route, body: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -190,7 +193,7 @@ export async function mockBackend(page: Page) {
       if (body.action === "logout") {
         return json(route, { success: true, authenticated: false });
       }
-      if (body.passcode === "clc-transcripts-access" || body.passcode === "unit-test-passcode-123") {
+      if (body.passcode === TEST_TRANSCRIPTS_PASSCODE) {
         return json(route, { success: true, authenticated: true });
       }
       return json(route, { error: "Incorrect access code." }, 401);

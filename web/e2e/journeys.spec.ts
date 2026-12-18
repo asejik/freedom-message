@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { AI_ANSWER, FAITH_SERMON, mockBackend } from "./mocks";
+import { AI_ANSWER, FAITH_SERMON, mockBackend, TEST_TRANSCRIPTS_PASSCODE } from "./mocks";
 
 test.beforeEach(async ({ page }) => {
   await mockBackend(page);
@@ -144,7 +144,7 @@ test("transcripts explorer gates access with passcode, displays sermons and allo
   await expect(passcodeInput).toBeVisible();
 
   // Step 2: Enter authorized passcode and enter archive
-  await passcodeInput.fill("clc-transcripts-access");
+  await passcodeInput.fill(TEST_TRANSCRIPTS_PASSCODE);
   await page.getByRole("button", { name: "Enter Transcripts Archive" }).click();
 
   // Step 3: Transcripts Explorer is rendered

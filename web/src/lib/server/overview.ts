@@ -194,26 +194,40 @@ export function extractTopSermons(
 /** The most rows the database API returns for one request. */
 const PAGE_SIZE = 1000;
 
+type PageResult<T> = { data: T[] | null; error: { message: string } | null };
+
+/**
+ * Reads every row a query matches, a page at a time: one request returns at most
+ * PAGE_SIZE rows. `page` builds the query for one range of rows.
+ */
+async function readAllRows<T>(page: (from: number, to: number) => PromiseLike<PageResult<T>>): Promise<PageResult<T>> {
+  const rows: T[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await page(from, from + PAGE_SIZE - 1);
+    if (error) return { data: null, error };
+    rows.push(...(data ?? []));
+    if (!data || data.length < PAGE_SIZE) return { data: rows, error: null };
+  }
+}
+
 /**
  * Fetches all metrics and leaderboards for the overview dashboard.
  * Designed with defensive error handling so un-run migrations don't crash the page.
  */
 export async function fetchOverviewStats(supabase: SupabaseClient<Database>): Promise<OverviewStatsData> {
-  // 1. Fetch all sermons basic stats & health columns, a page at a time: one request returns
-  // at most 1,000 rows, so a single read left 499 of 1,499 sermons out of every number
-  const sermons: SermonLeaderboardRow[] = [];
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, error } = await supabase
+  // 1. Fetch all sermons basic stats & health columns, a page at a time (a single read left
+  // 499 of 1,499 sermons out of every number)
+  const { data: sermonsData, error: sermonsErr } = await readAllRows((from, to) =>
+    supabase
       .from("sermons")
       .select("id, title, date_preached, play_count, download_count, view_count, ai_summary, key_verses, ai_tags, artwork_url, preachers(name), series(name)")
       .order("id")
-      .range(from, from + PAGE_SIZE - 1);
-    if (error) {
-      throw new Error(`Failed to load sermons for overview: ${error.message}`);
-    }
-    sermons.push(...((data ?? []) as unknown as SermonLeaderboardRow[]));
-    if (!data || data.length < PAGE_SIZE) break;
+      .range(from, to)
+  );
+  if (sermonsErr) {
+    throw new Error(`Failed to load sermons for overview: ${sermonsErr.message}`);
   }
+  const sermons = (sermonsData ?? []) as unknown as SermonLeaderboardRow[];
 
   // Compute lifetime totals from sermon rows
   let lifetimePlays = 0;
@@ -226,24 +240,32 @@ export async function fetchOverviewStats(supabase: SupabaseClient<Database>): Pr
     lifetimeViews += s.view_count || 0;
   }
 
-  // 2. Count weekly events (past 7 days) in messages_stats_events (if table exists). The
-  // database counts them: reading the rows stopped at 1,000 (a week had 1,885)
+  // 2. Weekly numbers: add up the daily totals (one row per sermon, event type and UTC day,
+  // written by increment_sermon_counter) of today and the 6 days before
   const rawWeeklyCounts: RawEventCount[] = [];
   try {
-    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-    const results = await Promise.all(
-      (["view", "play", "download"] as const).map(async (event_type) => {
-        const { count, error } = await supabase
-          .from("messages_stats_events")
-          .select("event_type", { count: "exact", head: true })
-          .eq("event_type", event_type)
-          .gte("created_at", sevenDaysAgo);
-        return { event_type, count: error ? 0 : count ?? 0 };
-      })
+    const firstDay = new Date(Date.now() - 6 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const { data: dailyRows, error: dailyErr } = await readAllRows((from, to) =>
+      supabase
+        .from("messages_stats_daily")
+        .select("event_type, total")
+        .gte("day", firstDay)
+        .order("day")
+        .order("event_type")
+        .order("sermon_id")
+        .range(from, to)
     );
-    rawWeeklyCounts.push(...results);
+    if (!dailyErr && dailyRows) {
+      const totals: Record<string, number> = {};
+      for (const row of dailyRows) {
+        totals[row.event_type] = (totals[row.event_type] || 0) + row.total;
+      }
+      for (const [event_type, count] of Object.entries(totals)) {
+        rawWeeklyCounts.push({ event_type, count });
+      }
+    }
   } catch {
-    // Table not created yet; weekly counts gracefully default to 0
+    // Table not created yet (migration 2026-12-19_6 not run); the week shows 0
   }
 
   const metrics = calculateChannelMetrics(

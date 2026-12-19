@@ -206,26 +206,27 @@ describe("fetchOverviewStats", () => {
     ]);
   });
 
-  it("counts every event of the last 7 days, not just the first 1,000", async () => {
-    // Last week's real numbers (2026-12-19): 1,835 views, 23 plays, 26 downloads
-    const recent = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-    const older = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString();
-    const events = [
-      ...Array.from({ length: 1835 }, () => ({ event_type: "view", created_at: recent })),
-      ...Array.from({ length: 23 }, () => ({ event_type: "play", created_at: recent })),
-      ...Array.from({ length: 26 }, () => ({ event_type: "download", created_at: recent })),
-      ...Array.from({ length: 500 }, () => ({ event_type: "play", created_at: older })),
+  it("adds up the daily totals of today and the 6 days before, across more than 1,000 rows", async () => {
+    const day = (daysAgo: number) => new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const daily = [
+      // 1,200 sermons viewed twice today: more rows than one database page
+      ...Array.from({ length: 1200 }, (_, i) => ({ day: day(0), event_type: "view", sermon_id: `s${i}`, total: 2 })),
+      { day: day(6), event_type: "play", sermon_id: "s1", total: 23 },
+      { day: day(3), event_type: "download", sermon_id: "s1", total: 26 },
+      // Outside the 7 days: not counted
+      { day: day(7), event_type: "view", sermon_id: "s1", total: 500 },
+      { day: day(30), event_type: "play", sermon_id: "s1", total: 500 },
     ];
-    const stats = await fetchOverviewStats(fakeDatabase({ sermons: [sermonRow(1)], messages_stats_events: events }));
+    const stats = await fetchOverviewStats(fakeDatabase({ sermons: [sermonRow(1)], messages_stats_daily: daily }));
 
-    expect(stats.metrics.views.weekly).toBe(1835);
+    expect(stats.metrics.views.weekly).toBe(2400);
     expect(stats.metrics.plays.weekly).toBe(23);
     expect(stats.metrics.downloads.weekly).toBe(26);
-    expect(stats.metrics.totalEngagement.weekly).toBe(1884);
+    expect(stats.metrics.totalEngagement.weekly).toBe(2449);
   });
 
   it("shows 0 for the week when the stats table can't be read, instead of failing the page", async () => {
-    const stats = await fetchOverviewStats(fakeDatabase({ sermons: [sermonRow(1)] }, ["messages_stats_events"]));
+    const stats = await fetchOverviewStats(fakeDatabase({ sermons: [sermonRow(1)] }, ["messages_stats_daily"]));
 
     expect(stats.metrics.totalEngagement.weekly).toBe(0);
     expect(stats.health.totalSermons).toBe(1);

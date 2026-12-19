@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabase, SERMON_CARD_SELECT } from "@/lib/supabase";
 import { recordError } from "@/lib/server/logs";
-import { parsePaging } from "@/lib/utils";
+import { isIsoDate, isUuid, isYear, parsePaging } from "@/lib/utils";
 
 // Public catalog is identical for every visitor and only changes on admin
 // uploads, so let the Vercel CDN serve it for 5 minutes (stale up to 1 hour
@@ -19,14 +19,19 @@ export async function GET(request: Request) {
       .filter((p) => p.length > 0);
     const series = searchParams.get('series');
     // Exact series match (series pages); `series` above matches names partially
-    const seriesId = searchParams.get('series_id');
-    const year = searchParams.get('year');
+    const seriesId = searchParams.get('series_id')?.trim() ?? '';
+    const year = searchParams.get('year')?.trim() ?? '';
+    const date = searchParams.get('date')?.trim() ?? '';
     const tag = searchParams.get('tag');
     // Bounded: an unchecked limit returned up to 1,000 rows (736 KB) per request, and bad
     // values caused 500s that were recorded in the error log
     const paging = parsePaging(searchParams.get('page'), searchParams.get('limit'));
     if (!paging) {
       return NextResponse.json({ error: "Invalid page or limit." }, { status: 400 });
+    }
+    // A malformed filter made the database query fail: a 500, and an error-log row per request
+    if ((year && !isYear(year)) || (date && !isIsoDate(date)) || (seriesId && !isUuid(seriesId))) {
+      return NextResponse.json({ error: "Invalid year, date or series." }, { status: 400 });
     }
     const { page, limit } = paging;
     const offset = (page - 1) * limit;
@@ -65,16 +70,15 @@ export async function GET(request: Request) {
       dbQuery = dbQuery.ilike('series.name', `%${series.trim()}%`);
     }
 
-    if (seriesId && seriesId.trim() !== '') {
-      dbQuery = dbQuery.eq('series_id', seriesId.trim());
+    if (seriesId) {
+      dbQuery = dbQuery.eq('series_id', seriesId);
     }
 
-    const date = searchParams.get('date');
-    if (date && date.trim() !== '') {
-      dbQuery = dbQuery.eq('date_preached', date.trim());
+    if (date) {
+      dbQuery = dbQuery.eq('date_preached', date);
     }
 
-    if (year && year.trim() !== '') {
+    if (year) {
       dbQuery = dbQuery.gte('date_preached', `${year}-01-01`).lte('date_preached', `${year}-12-31`);
     }
 

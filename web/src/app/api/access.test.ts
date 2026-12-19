@@ -194,6 +194,12 @@ describe("transcripts API refuses anyone without a valid passcode cookie", () =>
     expect(harness.touched).toEqual([]);
   });
 
+  it.each(transcriptDataHandlers)("$label: a malformed cookie gets 401, not a crash", async (h) => {
+    const response = await call(h, { cookie: `${TRANSCRIPTS_COOKIE_NAME}=%E0` });
+    expect(response.status).toBe(401);
+    expect(harness.touched).toEqual([]);
+  });
+
   for (const { who, user } of NON_ADMINS) {
     it.each(transcriptDataHandlers)(`$label: ${who} without the cookie gets 401`, async (h) => {
       harness.user = user;
@@ -218,6 +224,12 @@ describe("transcripts API refuses anyone without a valid passcode cookie", () =>
       const response = await call(transcriptLogin.GET);
       expect(await response.json()).toEqual({ authenticated: false });
     }
+  });
+
+  it("GET /api/transcripts/auth treats a malformed cookie as signed out, not a crash", async () => {
+    const response = await call(transcriptLogin.GET, { cookie: `${TRANSCRIPTS_COOKIE_NAME}=%E0` });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ authenticated: false });
   });
 
   it("POST /api/transcripts/auth with a wrong passcode gets 401 and no cookie", async () => {

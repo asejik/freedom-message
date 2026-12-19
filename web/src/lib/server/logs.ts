@@ -1,6 +1,7 @@
 import type { User } from "@supabase/supabase-js";
 import { getServiceClient } from "@/lib/server/service-client";
 import { getErrorMessage } from "@/lib/utils";
+import { createAttemptLimiter } from "@/lib/server/rate-limit";
 
 // Writes to the messages_admin_log / messages_error_log tables. Logging must never
 // break the request it describes, so every failure here is swallowed (and printed
@@ -41,6 +42,11 @@ export async function logAdminAction(
 
 const ERROR_RETENTION_DAYS = 90;
 
+// At most 30 reports a minute per server instance, so a bot that triggers an error in a
+// loop can't fill the shared database. Extra reports in that minute go to the server log only.
+const ERROR_LOG_LIMIT_PER_MINUTE = 30;
+const errorLogLimiter = createAttemptLimiter(ERROR_LOG_LIMIT_PER_MINUTE, 60_000);
+
 /** Records an error in messages_error_log, occasionally pruning reports older than 90 days. */
 export async function recordError(entry: {
   source: "server" | "browser";
@@ -52,6 +58,11 @@ export async function recordError(entry: {
   digest?: string | null;
 }): Promise<void> {
   try {
+    if (errorLogLimiter.isBlocked("all")) {
+      console.error("[ERROR LOG] limit reached, not recorded:", getErrorMessage(entry.error));
+      return;
+    }
+    errorLogLimiter.record("all");
     const db = getServiceClient();
     if (!db) return;
     const stack = entry.stack ?? (entry.error instanceof Error ? entry.error.stack ?? null : null);

@@ -59,7 +59,12 @@ export function verifyTranscriptsSessionToken(token: string | undefined | null):
 export function extractTranscriptsCookie(request: Request): string | null {
   const cookieHeader = request.headers.get("cookie") || "";
   const match = cookieHeader.match(new RegExp(`(?:^|;\\s*)${TRANSCRIPTS_COOKIE_NAME}=([^;]+)`));
-  return match ? decodeURIComponent(match[1]) : null;
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return null; // A malformed value (e.g. "%E0") counts as no cookie, not a crash
+  }
 }
 
 /**

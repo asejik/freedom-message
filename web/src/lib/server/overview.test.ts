@@ -1,8 +1,11 @@
 import { describe, it, expect } from "vitest";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/types/database";
 import {
   calculateChannelMetrics,
   calculateHealthStats,
   extractTopSermons,
+  fetchOverviewStats,
   type SermonLeaderboardRow,
   type HealthCheckRow,
 } from "./overview";
@@ -112,5 +115,123 @@ describe("extractTopSermons", () => {
     const topDownloads = extractTopSermons(rows, "download_count", 3);
     expect(topDownloads.map((s) => s.id)).toEqual(["3", "4", "1"]);
     expect(topDownloads[0].count).toBe(15);
+  });
+});
+
+// ── fetchOverviewStats against a fake database ───────────────────────────────
+
+type Row = Record<string, unknown>;
+
+/**
+ * A stand-in for the Supabase client that behaves like the real API on the points the
+ * overview depends on: one request returns at most 1,000 rows (`range` picks the page),
+ * and `count: "exact"` reports the full number of matching rows.
+ */
+function fakeDatabase(tables: Record<string, Row[]>, failingTables: string[] = []) {
+  const MAX_ROWS = 1000;
+  return {
+    from(table: string) {
+      let rows = [...(tables[table] ?? [])];
+      let head = false;
+      let wantCount = false;
+      let start = 0;
+      let end = Infinity;
+      const query = {
+        select(_columns: string, options?: { count?: string; head?: boolean }) {
+          head = options?.head === true;
+          wantCount = options?.count === "exact";
+          return query;
+        },
+        order() {
+          return query;
+        },
+        range(from: number, to: number) {
+          start = from;
+          end = to;
+          return query;
+        },
+        eq(column: string, value: unknown) {
+          rows = rows.filter((row) => row[column] === value);
+          return query;
+        },
+        gte(column: string, value: string) {
+          rows = rows.filter((row) => String(row[column]) >= value);
+          return query;
+        },
+        then<T>(resolve: (result: { data: Row[] | null; error: { message: string } | null; count: number | null }) => T) {
+          if (failingTables.includes(table)) {
+            return Promise.resolve({ data: null, error: { message: `relation "${table}" does not exist` }, count: null }).then(resolve);
+          }
+          const page = rows.slice(start, Math.min(end + 1, start + MAX_ROWS));
+          return Promise.resolve({ data: head ? null : page, error: null, count: wantCount ? rows.length : null }).then(resolve);
+        },
+      };
+      return query;
+    },
+  } as unknown as SupabaseClient<Database>;
+}
+
+function sermonRow(i: number, overrides: Row = {}): Row {
+  return {
+    id: `sermon-${String(i).padStart(4, "0")}`,
+    title: `Sermon ${i}`,
+    date_preached: "2020-01-01",
+    play_count: 1,
+    download_count: 0,
+    view_count: 2,
+    ai_summary: i % 2 === 0 ? "A summary" : null,
+    key_verses: null,
+    ai_tags: null,
+    artwork_url: null,
+    preachers: { name: i < 1000 ? "Preacher A" : "Preacher B" },
+    series: null,
+    ...overrides,
+  };
+}
+
+describe("fetchOverviewStats", () => {
+  it("counts every sermon in a catalogue larger than one database page (1,000 rows)", async () => {
+    // 1,499 sermons, as in the live catalogue; the most played one is past the first 1,000
+    const sermons = Array.from({ length: 1499 }, (_, i) => sermonRow(i, i === 1400 ? { play_count: 50 } : {}));
+    const stats = await fetchOverviewStats(fakeDatabase({ sermons }));
+
+    expect(stats.health.totalSermons).toBe(1499);
+    expect(stats.health.withAiSummary).toBe(750); // every even-numbered sermon
+    expect(stats.metrics.plays.lifetime).toBe(1498 + 50);
+    expect(stats.metrics.views.lifetime).toBe(2998);
+    expect(stats.topPlayed[0]).toMatchObject({ id: "sermon-1400", count: 50 });
+    expect(stats.topPreachers).toEqual([
+      { name: "Preacher A", sermonCount: 1000 },
+      { name: "Preacher B", sermonCount: 499 },
+    ]);
+  });
+
+  it("counts every event of the last 7 days, not just the first 1,000", async () => {
+    // Last week's real numbers (2026-12-19): 1,835 views, 23 plays, 26 downloads
+    const recent = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const older = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString();
+    const events = [
+      ...Array.from({ length: 1835 }, () => ({ event_type: "view", created_at: recent })),
+      ...Array.from({ length: 23 }, () => ({ event_type: "play", created_at: recent })),
+      ...Array.from({ length: 26 }, () => ({ event_type: "download", created_at: recent })),
+      ...Array.from({ length: 500 }, () => ({ event_type: "play", created_at: older })),
+    ];
+    const stats = await fetchOverviewStats(fakeDatabase({ sermons: [sermonRow(1)], messages_stats_events: events }));
+
+    expect(stats.metrics.views.weekly).toBe(1835);
+    expect(stats.metrics.plays.weekly).toBe(23);
+    expect(stats.metrics.downloads.weekly).toBe(26);
+    expect(stats.metrics.totalEngagement.weekly).toBe(1884);
+  });
+
+  it("shows 0 for the week when the stats table can't be read, instead of failing the page", async () => {
+    const stats = await fetchOverviewStats(fakeDatabase({ sermons: [sermonRow(1)] }, ["messages_stats_events"]));
+
+    expect(stats.metrics.totalEngagement.weekly).toBe(0);
+    expect(stats.health.totalSermons).toBe(1);
+  });
+
+  it("fails rather than showing partial numbers when the sermons can't be read", async () => {
+    await expect(fetchOverviewStats(fakeDatabase({}, ["sermons"]))).rejects.toThrow("Failed to load sermons for overview");
   });
 });

@@ -191,21 +191,29 @@ export function extractTopSermons(
 
 // ── Database Aggregation Fetcher ─────────────────────────────────────────────
 
+/** The most rows the database API returns for one request. */
+const PAGE_SIZE = 1000;
+
 /**
  * Fetches all metrics and leaderboards for the overview dashboard.
  * Designed with defensive error handling so un-run migrations don't crash the page.
  */
 export async function fetchOverviewStats(supabase: SupabaseClient<Database>): Promise<OverviewStatsData> {
-  // 1. Fetch all sermons basic stats & health columns
-  const { data: sermonsData, error: sermonsErr } = await supabase
-    .from("sermons")
-    .select("id, title, date_preached, play_count, download_count, view_count, ai_summary, key_verses, ai_tags, artwork_url, preachers(name), series(name)");
-
-  if (sermonsErr) {
-    throw new Error(`Failed to load sermons for overview: ${sermonsErr.message}`);
+  // 1. Fetch all sermons basic stats & health columns, a page at a time: one request returns
+  // at most 1,000 rows, so a single read left 499 of 1,499 sermons out of every number
+  const sermons: SermonLeaderboardRow[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from("sermons")
+      .select("id, title, date_preached, play_count, download_count, view_count, ai_summary, key_verses, ai_tags, artwork_url, preachers(name), series(name)")
+      .order("id")
+      .range(from, from + PAGE_SIZE - 1);
+    if (error) {
+      throw new Error(`Failed to load sermons for overview: ${error.message}`);
+    }
+    sermons.push(...((data ?? []) as unknown as SermonLeaderboardRow[]));
+    if (!data || data.length < PAGE_SIZE) break;
   }
-
-  const sermons = (sermonsData ?? []) as unknown as SermonLeaderboardRow[];
 
   // Compute lifetime totals from sermon rows
   let lifetimePlays = 0;
@@ -218,24 +226,22 @@ export async function fetchOverviewStats(supabase: SupabaseClient<Database>): Pr
     lifetimeViews += s.view_count || 0;
   }
 
-  // 2. Fetch weekly events (past 7 days) from messages_stats_events (if table exists)
+  // 2. Count weekly events (past 7 days) in messages_stats_events (if table exists). The
+  // database counts them: reading the rows stopped at 1,000 (a week had 1,885)
   const rawWeeklyCounts: RawEventCount[] = [];
   try {
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-    const { data: eventsData, error: eventsErr } = await supabase
-      .from("messages_stats_events")
-      .select("event_type")
-      .gte("created_at", sevenDaysAgo);
-
-    if (!eventsErr && eventsData) {
-      const counts: Record<string, number> = {};
-      for (const row of eventsData) {
-        counts[row.event_type] = (counts[row.event_type] || 0) + 1;
-      }
-      for (const [event_type, count] of Object.entries(counts)) {
-        rawWeeklyCounts.push({ event_type, count });
-      }
-    }
+    const results = await Promise.all(
+      (["view", "play", "download"] as const).map(async (event_type) => {
+        const { count, error } = await supabase
+          .from("messages_stats_events")
+          .select("event_type", { count: "exact", head: true })
+          .eq("event_type", event_type)
+          .gte("created_at", sevenDaysAgo);
+        return { event_type, count: error ? 0 : count ?? 0 };
+      })
+    );
+    rawWeeklyCounts.push(...results);
   } catch {
     // Table not created yet; weekly counts gracefully default to 0
   }

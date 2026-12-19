@@ -25,6 +25,13 @@ for (const { name, path, ready } of PAGES) {
   test(`${name} page has no automatically detectable WCAG A/AA violations`, async ({ page }) => {
     await page.goto(path);
     await expect(page.getByText(ready).filter({ visible: true }).first()).toBeVisible();
+    // Let entrance animations (e.g. the cards' fade-up) finish, so axe measures the colours
+    // visitors end up seeing, not a half-faded frame. Endless ones (spinners, pulses) are skipped.
+    await page.waitForFunction(() =>
+      document
+        .getAnimations()
+        .every((a) => a.playState !== "running" || a.effect?.getComputedTiming().iterations === Infinity)
+    );
 
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])

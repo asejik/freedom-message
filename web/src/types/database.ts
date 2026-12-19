@@ -159,6 +159,14 @@ export type MessagesStatsEvent = {
   created_at: string;
 };
 
+/** Views, plays and downloads of one sermon on one UTC day (migration 2026-12-19_6). */
+export type MessagesStatsDaily = {
+  day: string; // YYYY-MM-DD
+  event_type: 'view' | 'play' | 'download';
+  sermon_id: string;
+  total: number;
+};
+
 /** Turns an interface into a plain object type, which supabase-js requires for table rows. */
 type Plain<T> = { [K in keyof T]: T[K] };
 
@@ -197,10 +205,17 @@ export interface Database {
         Update: Record<string, never>;
         Relationships: [];
       };
-      /** Recorded engagement events for weekly/time-window analytics. */
+      /** One row per event, 2026-11-02 to 2026-12-19. No longer written to. */
       messages_stats_events: {
         Row:    MessagesStatsEvent;
         Insert: Plain<Omit<MessagesStatsEvent, 'id' | 'created_at'> & { created_at?: string }>;
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      /** Daily totals, written only by increment_sermon_counter. Server-only (no anon access). */
+      messages_stats_daily: {
+        Row:    MessagesStatsDaily;
+        Insert: Record<string, never>;
         Update: Record<string, never>;
         Relationships: [];
       };
@@ -217,7 +232,7 @@ export interface Database {
         Args:    { search_query: string; preacher_filter?: string; max_results?: number };
         Returns: { sermon_id: string; rank: number }[];
       };
-      /** Adds one to a sermon's play, download, or view counter and records the event. */
+      /** Adds one to a sermon's play, download, or view counter and to that day's total. */
       increment_sermon_counter: {
         Args:    { target_sermon_id: string; counter: string };
         Returns: undefined;

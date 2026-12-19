@@ -1,0 +1,30 @@
+# Dependency update PRs, kept few and calm so they cost little CI and no Vercel builds
+# (web/vercel.json skips deployments for dependabot/* branches; CI still tests every PR).
+# Security updates are separate: GitHub opens them as soon as an advisory lands,
+# with no cooldown.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/web"
+    schedule:
+      interval: "monthly"
+    # Wait a week before proposing a new release, so a hijacked or broken version
+    # is usually pulled before it reaches us.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      # One PR a month for all minor and patch updates; majors come one by one.
+      minor-and-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]

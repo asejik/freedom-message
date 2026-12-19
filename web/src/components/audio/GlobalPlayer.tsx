@@ -2,7 +2,7 @@
 
 import { useAudioStore } from "@/store/useAudioStore";
 import { Play, Pause, X, Loader2, RotateCcw, RotateCw } from "lucide-react";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useEffectEvent, useRef } from "react";
 import { recordSermonEvent } from "@/lib/stats";
 
 const SKIP_SECONDS = 15;
@@ -59,23 +59,25 @@ export function GlobalPlayer() {
     }
   };
 
-  // Global mouse/touch up for scrubber
+  // While scrubbing, follow the pointer anywhere on the page. Effect events always see the
+  // latest localTime, so the listeners are added once per drag, not on every movement.
+  const onWindowMove = useEffectEvent((e: MouseEvent | TouchEvent) => handleScrubMove(e));
+  const onWindowRelease = useEffectEvent(() => handleScrubEnd());
   useEffect(() => {
-    if (isScrubbing) {
-      const handleMove = (e: MouseEvent | TouchEvent) => handleScrubMove(e);
-      window.addEventListener("mousemove", handleMove);
-      window.addEventListener("touchmove", handleMove);
-      window.addEventListener("mouseup", handleScrubEnd);
-      window.addEventListener("touchend", handleScrubEnd);
-      return () => {
-        window.removeEventListener("mousemove", handleMove);
-        window.removeEventListener("touchmove", handleMove);
-        window.removeEventListener("mouseup", handleScrubEnd);
-        window.removeEventListener("touchend", handleScrubEnd);
-      };
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isScrubbing, localTime]); // localTime needed for seek on end
+    if (!isScrubbing) return;
+    const handleMove = (e: MouseEvent | TouchEvent) => onWindowMove(e);
+    const handleRelease = () => onWindowRelease();
+    window.addEventListener("mousemove", handleMove);
+    window.addEventListener("touchmove", handleMove);
+    window.addEventListener("mouseup", handleRelease);
+    window.addEventListener("touchend", handleRelease);
+    return () => {
+      window.removeEventListener("mousemove", handleMove);
+      window.removeEventListener("touchmove", handleMove);
+      window.removeEventListener("mouseup", handleRelease);
+      window.removeEventListener("touchend", handleRelease);
+    };
+  }, [isScrubbing]);
 
   const progressPercent = duration > 0 ? (displayTime / duration) * 100 : 0;
 

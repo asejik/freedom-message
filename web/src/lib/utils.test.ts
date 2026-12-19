@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getErrorMessage, isHttpUrl, MAX_LIST_LIMIT, parsePaging, seededShuffle, usableImageUrl } from "@/lib/utils";
+import { getErrorMessage, isHttpUrl, isIsoDate, isUuid, isYear, MAX_LIST_LIMIT, parsePaging, seededShuffle, usableImageUrl } from "@/lib/utils";
 
 describe("isHttpUrl", () => {
   it("accepts http and https URLs, ignoring surrounding spaces", () => {
@@ -38,6 +38,45 @@ describe("parsePaging", () => {
   it("rejects zero, negative, fractional and non-numeric values", () => {
     for (const [page, limit] of [["0", "20"], ["-3", "20"], ["1", "-5"], ["1", "0"], ["1.5", "20"], ["1", "abc"], ["2e3", "20"], ["99999999999999999999", "20"]]) {
       expect(parsePaging(page, limit)).toBeNull();
+    }
+  });
+});
+
+describe("isYear", () => {
+  it("accepts a four-digit year the database can filter on", () => {
+    expect(isYear("2020")).toBe(true);
+    expect(isYear("0001")).toBe(true);
+  });
+
+  it("rejects text, year 0 and anything but exactly four digits (each made the sermon list fail)", () => {
+    for (const value of ["abc", "", "0000", "202", "20201", "-2020", "2020.5", "2e03", " 2020"]) {
+      expect(isYear(value), value).toBe(false);
+    }
+  });
+});
+
+describe("isIsoDate", () => {
+  it("accepts a real calendar day written as YYYY-MM-DD, as the date picker sends it", () => {
+    expect(isIsoDate("2026-12-18")).toBe(true);
+    expect(isIsoDate("2024-02-29")).toBe(true); // leap year
+  });
+
+  it("rejects text, impossible days and other formats (each made the sermon list fail)", () => {
+    for (const value of ["abc", "", "2026-02-30", "2023-02-29", "2026-13-01", "2026-00-10", "2026-04-31", "0000-01-01", "2026-1-5", "18/12/2026", "2026-12-18T00:00:00Z", " 2026-12-18"]) {
+      expect(isIsoDate(value), value).toBe(false);
+    }
+  });
+});
+
+describe("isUuid", () => {
+  it("accepts a database id in the usual 8-4-4-4-12 form, in either case", () => {
+    expect(isUuid("68920763-23c4-4136-90ff-82c7c341bc9b")).toBe(true);
+    expect(isUuid("68920763-23C4-4136-90FF-82C7C341BC9B")).toBe(true);
+  });
+
+  it("rejects anything else (a malformed series id made the sermon list fail)", () => {
+    for (const value of ["abc", "", "68920763-23c4-4136-90ff-82c7c341bc9", "68920763-23c4-4136-90ff-82c7c341bc9bb", "g8920763-23c4-4136-90ff-82c7c341bc9b", " 68920763-23c4-4136-90ff-82c7c341bc9b"]) {
+      expect(isUuid(value), value).toBe(false);
     }
   });
 });

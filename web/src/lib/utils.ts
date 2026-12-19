@@ -79,6 +79,29 @@ export function parsePaging(pageParam: string | null, limitParam: string | null)
   return { page, limit: Math.min(limit, MAX_LIST_LIMIT) };
 }
 
+// ── List filters ─────────────────────────────────────────────────────────────
+// The database rejects a malformed filter with an error, so routes check these first and
+// answer 400 (a bad link) instead of 500 (which also writes an error-log row).
+
+/** A four-digit year from 0001 to 9999. */
+export function isYear(value: string): boolean {
+  return /^\d{4}$/.test(value) && value !== "0000";
+}
+
+/** A real calendar day written as YYYY-MM-DD (the format a date input sends). */
+export function isIsoDate(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match || !isYear(match[1])) return false;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  return parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day;
+}
+
+/** A database id (UUID) in the usual 8-4-4-4-12 hex form. */
+export function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
 // ── URL safety ───────────────────────────────────────────────────────────────
 
 /** True only for absolute http(s) URLs. Rejects javascript:, data:, etc. */

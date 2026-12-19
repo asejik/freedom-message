@@ -44,8 +44,8 @@ export default function PrivacyPage() {
       <section className="flex flex-col gap-2">
         <h2 className="font-heading text-lg font-bold text-white">Listening statistics and visit counts</h2>
         <p>
-          We count how many times each sermon is played or downloaded, as anonymous totals (at most once per sermon
-          per browser session). We use Vercel Web Analytics to count page visits. It does not use cookies and does not
+          We count how many times each sermon is opened, played or downloaded, as anonymous daily totals (at most
+          once per sermon per browser session). We use Vercel Web Analytics to count page visits. It does not use cookies and does not
           identify you.
         </p>
       </section>
@@ -71,6 +71,10 @@ export default function PrivacyPage() {
       <section className="flex flex-col gap-2">
         <h2 className="font-heading text-lg font-bold text-white">Staff accounts</h2>
         <p>Only ministry staff who manage the library have accounts. Their email addresses are stored securely with Supabase.</p>
+        <p>
+          Changes made in the admin area are recorded in a permanent audit log, with the staff member&apos;s email
+          address, so we can see who changed what.
+        </p>
         <p>
           Church units given access to the private transcripts page sign in with a shared passcode. Signing in
           stores one cookie on that device, for up to 30 days, to keep them signed in. It holds no personal

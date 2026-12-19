@@ -121,8 +121,6 @@ export default function AskAIPage() {
   useEffect(() => {
     let interval: NodeJS.Timeout;
     if (isSearching) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setThinkingIndex(0);
       interval = setInterval(() => {
         setThinkingIndex((prev) => Math.min(prev + 1, THINKING_MESSAGES.length - 1));
       }, 1500);
@@ -133,6 +131,7 @@ export default function AskAIPage() {
   const handleSearch = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!query.trim()) return;
+    setThinkingIndex(0);
     setIsSearching(true);
     setError(null);
     setResults(null);

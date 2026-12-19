@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase, SERMON_CARD_SELECT } from "@/lib/supabase";
 import { SermonCard } from "@/components/sermons/SermonCard";
@@ -11,17 +11,15 @@ import { readFavourites, subscribeToFavourites } from "@/lib/favourites";
 import { LoadError } from "@/components/ui/LoadError";
 
 export default function FavouritesPage() {
-  const [favIds, setFavIds] = useState<string[]>(() => {
-    return readFavourites();
-  });
-  const [isLoaded, setIsLoaded] = useState(false);
-
-  useEffect(() => {
-    const unsubscribe = subscribeToFavourites(() => setFavIds(readFavourites()));
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setIsLoaded(true);
-    return unsubscribe;
-  }, []);
+  // The ids joined into one string, so the snapshot compares by value between renders.
+  // null on the server and during hydration: favourites are unknown until the browser loads.
+  const favKey = useSyncExternalStore(
+    subscribeToFavourites,
+    () => readFavourites().join(","),
+    () => null
+  );
+  const isLoaded = favKey !== null;
+  const favIds = useMemo(() => (favKey ? favKey.split(",") : []), [favKey]);
 
   const { data: sermons, isLoading, isError, refetch } = useQuery<SermonWithRelations[]>({
     queryKey: ["sermons", "favourites", favIds],

@@ -80,7 +80,7 @@ Admin access is granted per account by the site owner and enforced on the server
 | Layer | Technology |
 |---|---|
 | Framework | [Next.js 16](https://nextjs.org/) (App Router, Server Components, ISR), [React 19](https://react.dev/), TypeScript (strict) |
-| Styling | [Tailwind CSS v4](https://tailwindcss.com/) with OKLCH design tokens; Material Symbols (subset) and [Lucide](https://lucide.dev/) icons |
+| Styling | [Tailwind CSS v4](https://tailwindcss.com/) with design tokens in `globals.css`; Material Symbols (subset) and [Lucide](https://lucide.dev/) icons |
 | Fonts | [Schibsted Grotesk](https://fonts.google.com/specimen/Schibsted+Grotesk) and [Geist](https://vercel.com/font) (SIL Open Font License), self-hosted through `next/font` |
 | Client state | [Zustand](https://github.com/pmndrs/zustand) (audio engine) and [TanStack Query v5](https://tanstack.com/query) (data caching) |
 | Database and auth | [Supabase](https://supabase.com/): PostgreSQL with Row Level Security, full-text search, Auth and Storage |
@@ -104,7 +104,7 @@ flowchart LR
     end
 
     subgraph Vercel["Vercel (Next.js)"]
-        SSR[Server-rendered pages<br/>home, sermon, series, ISR 5 min]
+        SSR[Server-rendered pages<br/>home, sermon, series, ISR]
         API[Route handlers<br/>/api/sermons, /api/search]
         Admin[Admin routes<br/>/api/admin/*]
         Meta[sitemap.xml, robots.txt,<br/>metadata, JSON-LD]
@@ -126,7 +126,7 @@ flowchart LR
 
 ### Key design decisions
 
-- **Server rendering where it matters.** The home, sermon and series pages are rendered on the server and cached for 5 minutes (incremental static regeneration). Content and link previews are in the first HTML response, which helps slow phones, search engines and WhatsApp. If the database is briefly unreachable, those pages fall back to loading their data in the browser.
+- **Server rendering where it matters.** The home, sermon and series pages are rendered on the server and cached (incremental static regeneration): the home page for an hour, sermon and series pages for 7 days. Admin changes refresh the affected pages straight away. Content and link previews are in the first HTML response, which helps slow phones, search engines and WhatsApp. If the database is briefly unreachable, those pages fall back to loading their data in the browser.
 - **One audio engine.** A single headless `<audio>` element lives in a provider at the root of the app and is synced both ways with a Zustand store. Components subscribe through selectors, so the many updates per second during playback don't re-render the page.
 - **Data efficiency.** List queries use explicit column projections that leave out the large transcript field. Search input is debounced. Public API responses are cached at the edge. Images load lazily, and API paging is bounded.
 - **Search with graceful fallback.** AI search extracts the topic and preacher from a question, then runs a ranked full-text search over titles, summaries and transcripts in the database. If the AI service is slow or down, the search still works on the raw query.
@@ -235,6 +235,7 @@ Run from `web/`:
   - search ranking, date formatting, paging limits
   - URL safety checks, SEO metadata, sitemap and structured data
   - favourites, the admin access check, file signature detection and backup formats
+  - route access: every admin and transcripts API route is called as an outsider and must refuse before touching any data
 - **End-to-end tests (Playwright)** walk through real journeys:
   - browse, play, search, filter, open a series, follow an old series link
   - ask the AI, save a favourite, see an error and retry, and the admin redirect

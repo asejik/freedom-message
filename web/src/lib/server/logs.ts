@@ -68,7 +68,9 @@ export async function recordError(entry: {
       console.error("[ERROR LOG] not recorded:", error.message);
       return;
     }
-    // Keep the table small without a scheduler: prune on roughly 1 insert in 20
+    // Reports older than 90 days are deleted daily by the keep-alive GitHub Action
+    // (database function messages_prune_error_log). This prune, on roughly 1 insert in 20,
+    // is a backup in case that job stops.
     if (Math.random() < 0.05) {
       const cutoff = new Date(Date.now() - ERROR_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString();
       await db.from("messages_error_log").delete().lt("created_at", cutoff);

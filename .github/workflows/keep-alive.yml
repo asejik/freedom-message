@@ -2,7 +2,9 @@ name: Keep Supabase awake
 
 # Supabase Free pauses a project after 1 week without activity, which would take
 # down Messages AND the CES app (they share the project). One tiny read a day
-# prevents that. Uses the public anon key (stored as repository secrets).
+# prevents that. The job also deletes error reports older than 90 days, as the
+# privacy page promises (database function messages_prune_error_log). Uses the
+# public anon key (stored as repository secrets).
 #
 # Note: GitHub turns off scheduled workflows in a repository with no commits for
 # 60 days. If that happens, re-enable it under Actions -> Keep Supabase awake.
@@ -34,3 +36,17 @@ jobs:
             "$SUPABASE_URL/rest/v1/sermons?select=id&limit=1")
           echo "Supabase responded with HTTP $status"
           [ "$status" = "200" ] || [ "$status" = "206" ]
+
+      - name: Delete error reports older than 90 days
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          response=$(curl -s -w "\n%{http_code}" -X POST \
+            -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            -H "Content-Type: application/json" -d '{}' \
+            "$SUPABASE_URL/rest/v1/rpc/messages_prune_error_log")
+          status=$(echo "$response" | tail -n 1)
+          deleted=$(echo "$response" | head -n 1)
+          echo "Supabase responded with HTTP $status; error reports deleted: $deleted"
+          [ "$status" = "200" ]

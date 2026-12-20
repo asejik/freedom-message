@@ -18,6 +18,13 @@ updates:
       minor-and-patch:
         patterns: ["*"]
         update-types: ["minor", "patch"]
+    ignore:
+      # Node's types follow the Node version we run (24, see ci.yml); raise this with Node.
+      - dependency-name: "@types/node"
+        versions: [">=25"]
+      # TypeScript majors wait until typescript-eslint supports them (it doesn't support 7 yet).
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "github-actions"
     directory: "/"

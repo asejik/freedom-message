@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import crypto from "crypto";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   validatePasscode,
   getTranscriptsPasscode,
@@ -46,8 +47,7 @@ describe("transcripts-auth", () => {
 
   it("creates and verifies HMAC session tokens", () => {
     const token = createTranscriptsSessionToken("unit-test-passcode-123");
-    expect(typeof token).toBe("string");
-    expect(token.length).toBe(64); // sha256 hex string
+    expect(token).toMatch(/^v2\.\d+\.[0-9a-f]{64}$/); // version.expiry.sha256 hex
 
     expect(verifyTranscriptsSessionToken(token)).toBe(true);
     expect(verifyTranscriptsSessionToken("invalid-token")).toBe(false);
@@ -57,6 +57,65 @@ describe("transcripts-auth", () => {
     // If passcode in env changes, previous tokens are invalidated
     process.env.TRANSCRIPTS_ACCESS_PASSCODE = "new-different-passcode";
     expect(verifyTranscriptsSessionToken(token)).toBe(false);
+  });
+
+  describe("session expiry", () => {
+    const DAY = 24 * 60 * 60 * 1000;
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("a fresh sign-in works for 30 days and is refused one second later", () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2027-01-01T12:00:00Z"));
+      const token = createTranscriptsSessionToken("unit-test-passcode-123");
+
+      vi.setSystemTime(new Date("2027-01-31T11:59:59Z"));
+      expect(verifyTranscriptsSessionToken(token)).toBe(true);
+
+      vi.setSystemTime(new Date("2027-01-31T12:00:01Z"));
+      expect(verifyTranscriptsSessionToken(token)).toBe(false);
+    });
+
+    it("refuses the old fixed-value cookie that never expired", () => {
+      const oldStyle = crypto
+        .createHmac("sha256", "messages_transcripts_portal_salt_v1")
+        .update("unit-test-passcode-123")
+        .digest("hex");
+      expect(verifyTranscriptsSessionToken(oldStyle)).toBe(false);
+    });
+
+    it("refuses a cookie whose expiry date was edited", () => {
+      const token = createTranscriptsSessionToken("unit-test-passcode-123");
+      const [version, expiry, signature] = token.split(".");
+      // An earlier date stays inside the 30-day window, so only the signature can refuse it
+      const edited = `${version}.${Number(expiry) - 60}.${signature}`;
+      expect(verifyTranscriptsSessionToken(edited)).toBe(false);
+    });
+
+    it("refuses a correctly signed cookie dated more than 30 days ahead", () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2027-03-01T00:00:00Z"));
+      const farFuture = createTranscriptsSessionToken("unit-test-passcode-123");
+      vi.setSystemTime(new Date(Date.parse("2027-03-01T00:00:00Z") - 31 * DAY));
+      expect(verifyTranscriptsSessionToken(farFuture)).toBe(false);
+    });
+
+    it("refuses malformed values", () => {
+      for (const bad of ["v2", "v2..", "v2.abc.def", "v2.1.2.3", ".", "v2.99999999999.zz"]) {
+        expect(verifyTranscriptsSessionToken(bad)).toBe(false);
+      }
+    });
+
+    it("gives two sign-ins at different times different values", () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2027-01-01T12:00:00Z"));
+      const first = createTranscriptsSessionToken("unit-test-passcode-123");
+      vi.setSystemTime(new Date("2027-01-01T12:00:05Z"));
+      const second = createTranscriptsSessionToken("unit-test-passcode-123");
+      expect(first).not.toBe(second);
+    });
   });
 
   it("extracts transcripts cookie from Request header", () => {

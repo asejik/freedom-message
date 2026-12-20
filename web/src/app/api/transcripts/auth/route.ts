@@ -4,6 +4,7 @@ import {
   createTranscriptsSessionToken,
   verifyTranscriptsAccess,
   TRANSCRIPTS_COOKIE_NAME,
+  TRANSCRIPTS_SESSION_SECONDS,
 } from "@/lib/server/transcripts-auth";
 import { createAttemptLimiter } from "@/lib/server/rate-limit";
 
@@ -75,7 +76,7 @@ export async function POST(request: Request) {
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       path: "/",
-      maxAge: 30 * 24 * 60 * 60, // 30 days
+      maxAge: TRANSCRIPTS_SESSION_SECONDS, // the server refuses the cookie after this too
     });
 
     return response;

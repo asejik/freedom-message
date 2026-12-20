@@ -29,28 +29,44 @@ export function validatePasscode(input: string): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
-/**
- * Creates an HMAC token to store in the HTTP-only cookie.
- */
-export function createTranscriptsSessionToken(passcode: string): string {
-  const salt = "messages_transcripts_portal_salt_v1";
-  return crypto.createHmac("sha256", salt).update(passcode).digest("hex");
+/** How long a sign-in lasts: the browser cookie's max age and the server's limit. */
+export const TRANSCRIPTS_SESSION_SECONDS = 30 * 24 * 60 * 60;
+
+const TOKEN_VERSION = "v2";
+
+function signExpiry(passcode: string, expiresAt: number): string {
+  // The passcode is the HMAC key, so a cookie can't be forged or re-dated without it,
+  // and changing the passcode still signs everyone out.
+  return crypto.createHmac("sha256", passcode).update(`${TOKEN_VERSION}.${expiresAt}`).digest("hex");
 }
 
 /**
- * Verifies that the cookie value matches the expected hash of the current passcode.
+ * Creates the cookie value: "v2.<expiry in unix seconds>.<signature>".
+ */
+export function createTranscriptsSessionToken(passcode: string): string {
+  const expiresAt = Math.floor(Date.now() / 1000) + TRANSCRIPTS_SESSION_SECONDS;
+  return `${TOKEN_VERSION}.${expiresAt}.${signExpiry(passcode, expiresAt)}`;
+}
+
+/**
+ * Accepts the cookie only if it was signed with the current passcode, hasn't expired,
+ * and doesn't claim to last longer than one session.
  */
 export function verifyTranscriptsSessionToken(token: string | undefined | null): boolean {
   if (!token) return false;
   const passcode = getTranscriptsPasscode();
   if (!passcode) return false;
 
-  const expected = createTranscriptsSessionToken(passcode);
-  const a = Buffer.from(token);
-  const b = Buffer.from(expected);
+  const match = /^v2\.(\d{1,12})\.([0-9a-f]{64})$/.exec(token);
+  if (!match) return false;
 
-  if (a.length !== b.length) return false;
-  return crypto.timingSafeEqual(a, b);
+  const expiresAt = Number(match[1]);
+  const now = Math.floor(Date.now() / 1000);
+  if (expiresAt <= now || expiresAt > now + TRANSCRIPTS_SESSION_SECONDS) return false;
+
+  const a = Buffer.from(match[2]);
+  const b = Buffer.from(signExpiry(passcode, expiresAt));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
 /**

@@ -203,7 +203,11 @@ export function SermonForm({ initialData, onSuccess, onCancel }: SermonFormProps
         artworkNote = ` Artwork not extracted: ${enriched.audio_error}`;
       }
 
-      setEnrichmentNotice(`✨ Enrichment finished.${artworkNote} All fields below remain fully editable.`);
+      // Say plainly when no AI summary was written, so a blank or old summary isn't taken for a new one
+      const aiNote = enriched.ai_note
+        ? ` ${enriched.ai_note}`
+        : enriched.ai_error ? ` The AI summary could not be written (${enriched.ai_error}). Please try again in a minute.` : "";
+      setEnrichmentNotice(`✨ Enrichment finished.${aiNote}${artworkNote} All fields below remain fully editable.`);
     } catch (err) {
       setStatus({ type: 'error', msg: `Enrichment error: ${getErrorMessage(err)}` });
     } finally {

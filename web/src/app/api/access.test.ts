@@ -46,7 +46,7 @@ vi.mock("@/lib/server/service-client", () => ({
     return harness.dataClient("service-role client");
   },
 }));
-// Covers the anon client in lib/supabase.ts and the service-role clients some routes build
+// Covers the anon client in lib/supabase.ts
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => harness.dataClient("supabase-js client"),
 }));
@@ -92,10 +92,6 @@ const TRANSCRIPT_DATA_ROUTES: Record<string, RouteModule> = {
 };
 const TRANSCRIPT_LOGIN_ROUTE = "transcripts/auth";
 
-// Admin handlers that are open on purpose: they list preachers and series, which the
-// public site already shows to everyone. Any other admin handler must refuse outsiders.
-const OPEN_ADMIN_HANDLERS = ["GET admin/preachers", "GET admin/series"];
-
 const TEST_PASSCODE = "unit-test-passcode-123";
 const SOME_ID = "00000000-0000-4000-8000-000000000000";
 
@@ -103,7 +99,6 @@ function handlersOf(routes: Record<string, RouteModule>) {
   return Object.entries(routes).flatMap(([route, mod]) =>
     HTTP_METHODS.filter((method) => typeof mod[method] === "function").map((method) => ({
       label: `${method} /api/${route}`,
-      key: `${method} ${route}`,
       route,
       method,
       handler: mod[method] as Handler,
@@ -146,7 +141,7 @@ const NON_ADMINS = [
   { who: "a member who set messages_admin in their own user_metadata", user: SELF_PROMOTED_MEMBER },
 ];
 
-const protectedAdminHandlers = handlersOf(ADMIN_ROUTES).filter((h) => !OPEN_ADMIN_HANDLERS.includes(h.key));
+const adminHandlers = handlersOf(ADMIN_ROUTES);
 const transcriptDataHandlers = handlersOf(TRANSCRIPT_DATA_ROUTES);
 const transcriptLogin = Object.fromEntries(
   handlersOf({ [TRANSCRIPT_LOGIN_ROUTE]: transcriptsAuth }).map((h) => [h.method, h])
@@ -165,14 +160,14 @@ afterEach(() => {
 });
 
 describe("admin API routes refuse anyone who isn't a Messages admin", () => {
-  it.each(protectedAdminHandlers)("$label: signed-out visitor gets 401 and nothing is touched", async (h) => {
+  it.each(adminHandlers)("$label: signed-out visitor gets 401 and nothing is touched", async (h) => {
     const response = await call(h);
     expect(response.status).toBe(401);
     expect(harness.touched).toEqual([]);
   });
 
   for (const { who, user } of NON_ADMINS) {
-    it.each(protectedAdminHandlers)(`$label: ${who} gets 403 and nothing is touched`, async (h) => {
+    it.each(adminHandlers)(`$label: ${who} gets 403 and nothing is touched`, async (h) => {
       harness.user = user;
       const response = await call(h);
       expect(response.status).toBe(403);
@@ -256,14 +251,6 @@ describe("every admin and transcripts route is covered by these tests", () => {
     expect([...Object.keys(TRANSCRIPT_DATA_ROUTES), TRANSCRIPT_LOGIN_ROUTE].sort()).toEqual(
       routesOnDisk("transcripts")
     );
-  });
-
-  it("the open admin handlers still exist and are only GETs", () => {
-    const keys = handlersOf(ADMIN_ROUTES).map((h) => h.key);
-    for (const open of OPEN_ADMIN_HANDLERS) {
-      expect(keys).toContain(open);
-      expect(open.startsWith("GET ")).toBe(true);
-    }
   });
 
   it("the transcripts login route has only GET and POST", () => {

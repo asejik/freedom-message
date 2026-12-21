@@ -1,40 +1,10 @@
 import { NextResponse } from "next/server";
 import { createClient as createServerClient } from "@/utils/supabase/server";
 import { isMessagesAdmin } from "@/utils/supabase/admin";
-import { createClient } from "@supabase/supabase-js";
-import { guardedFetch } from "@/lib/live-write-guard";
-import type { Database } from "@/types/database";
 import { getErrorMessage } from "@/lib/utils";
 import { logAdminAction } from "@/lib/server/logs";
+import { getServiceClient } from "@/lib/server/service-client";
 import { refreshAllPublicPages } from "@/lib/server/revalidate";
-
-function getAdminClient() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-  if (supabaseUrl && serviceRoleKey) {
-    return createClient<Database>(supabaseUrl, serviceRoleKey, {
-      auth: { persistSession: false },
-      global: { fetch: guardedFetch },
-    });
-  }
-  return null;
-}
-
-export async function GET() {
-  try {
-    const supabase = await createServerClient();
-    const { data, error } = await supabase
-      .from("preachers")
-      .select("*")
-      .order("name", { ascending: true });
-
-    if (error) throw error;
-    return NextResponse.json({ data });
-  } catch (error) {
-    return NextResponse.json({ error: getErrorMessage(error) }, { status: 500 });
-  }
-}
 
 export async function POST(req: Request) {
   try {
@@ -47,7 +17,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const adminClient = getAdminClient() || authClient;
+    const adminClient = getServiceClient() || authClient;
     const body = await req.json();
     const { name } = body;
 
@@ -95,7 +65,7 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const adminClient = getAdminClient() || authClient;
+    const adminClient = getServiceClient() || authClient;
     const body = await req.json();
     const { id, name } = body;
 
@@ -133,7 +103,7 @@ export async function DELETE(req: Request) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const adminClient = getAdminClient() || authClient;
+    const adminClient = getServiceClient() || authClient;
     const { searchParams } = new URL(req.url);
     const id = searchParams.get('id');
 

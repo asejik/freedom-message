@@ -1,12 +1,11 @@
 import { NextResponse } from 'next/server';
 import { createClient as createServerClient } from '@/utils/supabase/server';
 import { isMessagesAdmin } from '@/utils/supabase/admin';
-import { createClient } from '@supabase/supabase-js';
-import { guardedFetch } from '@/lib/live-write-guard';
 import { randomUUID } from 'crypto';
 import { getErrorMessage } from "@/lib/utils";
 import { detectImageMime } from "@/lib/images";
 import { logAdminAction } from "@/lib/server/logs";
+import { getServiceClient } from "@/lib/server/service-client";
 
 // Force dynamic execution for direct image uploads
 export const dynamic = 'force-dynamic';
@@ -59,17 +58,10 @@ export async function POST(request: Request) {
     }
 
     // 4. Initialize Admin Storage Client with Service Role Key (bypasses RLS)
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
-    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-    if (!supabaseUrl || !serviceRoleKey) {
+    const adminClient = getServiceClient();
+    if (!adminClient) {
       throw new Error("Supabase admin configuration missing.");
     }
-
-    const adminClient = createClient(supabaseUrl, serviceRoleKey, {
-      auth: { persistSession: false },
-      global: { fetch: guardedFetch },
-    });
 
     const fileName = `${randomUUID()}.${safeExtension}`;
 

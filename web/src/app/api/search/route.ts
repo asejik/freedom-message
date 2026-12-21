@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import Groq from 'groq-sdk';
 import { supabase, SERMON_CARD_SELECT } from '@/lib/supabase';
 import type { SermonWithRelations } from '@/types/database';
-import { topicWords, rankSermons, resolvePreacher, groundAnswer, nicknameIn, removeNickname } from '@/lib/search';
+import { answerPrompt, topicWords, rankSermons, resolvePreacher, groundAnswer, nicknameIn, removeNickname } from '@/lib/search';
 import { recordError } from '@/lib/server/logs';
 import { askFirstAvailableModel } from '@/lib/ai-fallback';
 
@@ -278,8 +278,6 @@ Example: "messages on the love commandment by pastor temi" -> {"topic": "love co
     let answerUnavailable = false;
     if (process.env.GROQ_API_KEY && results.length > 0) {
       try {
-        const topContext = results.slice(0, 5).map(s => `- Title: "${s.title}"\nPreacher: ${s.preachers?.name}\nDate: ${s.date_preached}\nSummary: ${s.ai_summary}`).join("\n\n");
-        
         const ragCompletion = await askFirstAvailableModel(ANSWER_MODELS, (model) => groq.chat.completions.create({
           model,
           reasoning_effort: "low",
@@ -299,7 +297,7 @@ Rules:
             },
             {
               role: "user",
-              content: `User query: "${query}"\n\nSearch Results (list all ${Math.min(results.length, 5)}):\n${topContext}`
+              content: answerPrompt(query, results)
             }
           ],
           temperature: 0.3,

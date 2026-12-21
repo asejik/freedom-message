@@ -11,7 +11,7 @@ export const BACKUP_PAGE_SIZE = 25;
 
 /** Every sermons column except search_vector (a derived index the restore rebuilds). */
 export const SERMON_BACKUP_COLUMNS =
-  "id, title, date_preached, audio_url, artwork_url, preacher_id, series_id, transcript_text, ai_summary, ai_tags, key_verses, prayer_focus, play_count, download_count, created_at";
+  "id, title, date_preached, audio_url, artwork_url, preacher_id, series_id, transcript_text, ai_summary, ai_tags, key_verses, prayer_focus, play_count, download_count, view_count, created_at";
 
 export type BackupStatus = {
   installed: boolean;          // false until the messages_admin_log migration has run

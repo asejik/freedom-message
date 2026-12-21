@@ -126,3 +126,32 @@ export function groundAnswer<T extends { title: string }>(answer: string, result
     });
   return bullets > 0 ? lines.join("\n") : null;
 }
+
+const MAX_SUMMARY_CHARS = 1500;
+
+/** A summary short enough for the AI, cut at the end of a sentence (or word) and marked with "…". */
+function shortSummary(summary: string | null | undefined): string {
+  const text = summary?.trim();
+  if (!text) return "(none)";
+  if (text.length <= MAX_SUMMARY_CHARS) return text;
+  const cut = text.slice(0, MAX_SUMMARY_CHARS);
+  const sentenceEnd = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf(".\n")) + 1;
+  return `${cut.slice(0, sentenceEnd > MAX_SUMMARY_CHARS / 2 ? sentenceEnd : cut.lastIndexOf(" "))}…`;
+}
+
+/**
+ * What the AI is asked: the question and the five best sermons. A few stored summaries run to
+ * 15,000 characters, which made Groq refuse the whole request (P12-05), so each one is capped.
+ */
+export function answerPrompt(
+  query: string,
+  sermons: { title: string; date_preached: string; ai_summary?: string | null; preachers?: { name: string } | null }[],
+): string {
+  const top = sermons.slice(0, 5);
+  const preacher = nicknameIn(query);
+  const nickname = preacher ? `\nThe church nickname in this query means ${preacher}; it is not a topic.` : "";
+  const context = top
+    .map((s) => `- Title: "${s.title}"\nPreacher: ${s.preachers?.name ?? "Unknown"}\nDate: ${s.date_preached}\nSummary: ${shortSummary(s.ai_summary)}`)
+    .join("\n\n");
+  return `User query: "${query}"${nickname}\n\nSearch Results (list all ${top.length}):\n${context}`;
+}

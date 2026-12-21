@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findSermonByTitle, groundAnswer, nicknameIn, rankSermons, removeNickname, resolvePreacher, scoreSermon, topicWords } from "@/lib/search";
+import { answerPrompt, findSermonByTitle, groundAnswer, nicknameIn, rankSermons, removeNickname, resolvePreacher, scoreSermon, topicWords } from "@/lib/search";
 
 describe("topicWords", () => {
   it("splits a topic into lowercase words", () => {
@@ -173,5 +173,40 @@ describe("removeNickname", () => {
 
   it("leaves a topic without a nickname alone", () => {
     expect(removeNickname("holy spirit")).toBe("holy spirit");
+  });
+});
+
+describe("answerPrompt", () => {
+  const sermon = (title: string, ai_summary: string | null) => ({
+    title, ai_summary, date_preached: "2020-05-27", preachers: { name: "Pastor Temitope Areo" },
+  });
+
+  it("keeps five sermons with very long summaries within Groq's request limit (P12-05)", () => {
+    // The longest stored summary is 15,758 characters; "prayer" was refused at 10,462 tokens
+    const long = "God answers the prayer of faith. ".repeat(480);
+    const prompt = answerPrompt("prayer", Array.from({ length: 5 }, (_, i) => sermon(`Prayer ${i + 1}`, long)));
+    expect(prompt.length).toBeLessThan(9000);
+    for (let i = 1; i <= 5; i++) expect(prompt).toContain(`Title: "Prayer ${i}"`);
+    expect(prompt).toContain("God answers the prayer of faith.…"); // cut after a whole word, marked as cut
+  });
+
+  it("sends an ordinary summary whole, and says when there is none", () => {
+    const summary = "A message on love. ".repeat(60).trim(); // 1,139 characters, about the median
+    const prompt = answerPrompt("love", [sermon("Love 1", summary), sermon("Love 2", null)]);
+    expect(prompt).toContain(`Summary: ${summary}\n`);
+    expect(prompt).toContain("Summary: (none)");
+    expect(prompt).toContain("list all 2");
+  });
+
+  it("uses only the first five sermons", () => {
+    const prompt = answerPrompt("love", Array.from({ length: 8 }, (_, i) => sermon(`Love ${i + 1}`, "x")));
+    expect(prompt).toContain("list all 5");
+    expect(prompt).not.toContain("Love 6");
+  });
+
+  it("says who a church nickname means, so the answer doesn't look for sermons about it (P10-09)", () => {
+    const sermons = [sermon("Faith Life 4", "On faith.")];
+    expect(answerPrompt("sermons on faith by mummy", sermons)).toContain("means Pastor Temitope Areo");
+    expect(answerPrompt("sermons on faith", sermons)).not.toContain("nickname");
   });
 });

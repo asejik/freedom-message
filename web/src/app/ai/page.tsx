@@ -5,6 +5,8 @@ import { SermonCard } from "@/components/sermons/SermonCard";
 import { Loader2, X, Sparkles } from "lucide-react";
 import type { SermonWithRelations } from "@/types/database";
 import { findSermonByTitle } from "@/lib/search";
+import { isCrisisQuery } from "@/lib/crisis";
+import { CrisisHelp } from "@/components/ai/CrisisHelp";
 
 const THINKING_MESSAGES = [
   "Analyzing your request...",
@@ -209,6 +211,9 @@ export default function AskAIPage() {
             </div>
           )}
         </div>
+
+        {/* Checked in the browser, before and whatever the search returns: help never waits on the AI */}
+        {isCrisisQuery(submitted) && <CrisisHelp />}
 
         {error && <p className="text-red-400 text-xs sm:text-sm">{error}</p>}
 

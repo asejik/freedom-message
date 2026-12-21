@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { AI_ANSWER, FAITH_SERMON, mockBackend, TEST_TRANSCRIPTS_PASSCODE } from "./mocks";
 
@@ -103,6 +104,37 @@ test("asking the AI shows an answer and matching sermons", async ({ page }) => {
   const titleLink = page.getByRole("link", { name: /Faith for Today.*opens in a new tab/ });
   await expect(titleLink).toHaveAttribute("href", `/sermons/${FAITH_SERMON.id}`);
   await expect(titleLink).toHaveAttribute("target", "_blank");
+});
+
+test("a question from someone in crisis shows people to call before any sermons", async ({ page }) => {
+  await page.goto("/ai");
+  const question = page.getByPlaceholder("e.g. sermons about faith in difficult times...");
+
+  // An ordinary question shows no help box
+  await question.fill("how do I grow my faith?");
+  await page.getByRole("button", { name: "Search" }).click();
+  await expect(page.getByText("Faith for Today").filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "You don't have to face this alone." })).toHaveCount(0);
+
+  await question.fill("I want to end my life");
+  await page.getByRole("button", { name: "Search" }).click();
+
+  const help = page.getByRole("region", { name: "You don't have to face this alone." });
+  await expect(help).toBeVisible();
+  await expect(help.getByRole("link", { name: "Call 112" })).toHaveAttribute("href", "tel:112");
+  await expect(help.getByRole("link", { name: "Call pastoral care" })).toHaveAttribute("href", "tel:+2348062979327");
+
+  // The sermons still follow, below the help box
+  await expect(page.getByText("Faith for Today").filter({ visible: true }).first()).toBeVisible();
+  const helpTop = (await help.boundingBox())?.y ?? Infinity;
+  const answerTop = (await page.getByText(AI_ANSWER).filter({ visible: true }).first().boundingBox())?.y ?? -Infinity;
+  expect(helpTop).toBeLessThan(answerTop);
+
+  const results = await new AxeBuilder({ page })
+    .include("section[aria-labelledby]")
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(results.violations.map((v) => v.id)).toEqual([]);
 });
 
 test("the admin area sends logged-out visitors to the login page", async ({ page }) => {

@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint .",
     "test": "vitest run && node -e \"process.env.TZ='America/New_York';require('child_process').execSync('vitest run',{stdio:'inherit'})\"",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "icons": "node tools/fetch-icon-font.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.3",

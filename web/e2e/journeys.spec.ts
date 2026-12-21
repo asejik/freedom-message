@@ -161,3 +161,23 @@ test("transcripts explorer gates access with passcode, displays sermons and allo
   await expect(page.getByRole("button", { name: "Copy Transcript" })).toBeVisible();
 });
 
+
+test("icons use the site's own font, and no page asks Google Fonts for anything", async ({ page }) => {
+  const googleFontRequests: string[] = [];
+  page.on("request", (request) => {
+    if (/^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(request.url())) googleFontRequests.push(request.url());
+  });
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Recent Sermons" })).toBeVisible();
+
+  // With the icon font loaded, the word "search" renders as one square icon, not six letters
+  const icon = page.locator(".material-symbols-outlined", { hasText: /^search$/ }).filter({ visible: true }).first();
+  await expect(icon).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const width = (await icon.boundingBox())?.width ?? 0;
+  expect(width).toBeGreaterThan(0);
+  expect(width).toBeLessThanOrEqual(32);
+
+  expect(googleFontRequests).toEqual([]);
+});

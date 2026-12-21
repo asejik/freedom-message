@@ -252,6 +252,13 @@ export function SermonDetail({
       <div className="px-4 sm:px-6 md:px-12 py-6 sm:py-8 grid grid-cols-1 md:grid-cols-3 gap-8 sm:gap-12 relative z-10">
         
         <div className="md:col-span-2 flex flex-col gap-8 sm:gap-10">
+          {/* AI-written fields are labelled as such (P10-02) */}
+          {(sermon.ai_summary || sermon.prayer_focus || (sermon.key_verses?.length ?? 0) > 0) && (
+            <p className="text-white/60 text-xs sm:text-sm -mb-4 sm:-mb-6">
+              The summary, prayer focus and key verses were written by AI from the sermon recording and may contain mistakes.
+            </p>
+          )}
+
           {/* Summary */}
           {sermon.ai_summary && (
             <section>

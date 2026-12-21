@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findSermonByTitle, groundAnswer, rankSermons, resolvePreacher, scoreSermon, topicWords } from "@/lib/search";
+import { findSermonByTitle, groundAnswer, nicknameIn, rankSermons, removeNickname, resolvePreacher, scoreSermon, topicWords } from "@/lib/search";
 
 describe("topicWords", () => {
   it("splits a topic into lowercase words", () => {
@@ -142,5 +142,36 @@ describe("groundAnswer", () => {
   it("returns null when no line about a real sermon is left", () => {
     expect(groundAnswer('Here you go:\n• "Free money" – the best one.', results)).toBeNull();
     expect(groundAnswer("", results)).toBeNull();
+  });
+});
+
+describe("nicknameIn", () => {
+  it("finds Daddy or Mummy anywhere in the question, whatever the model returned", () => {
+    expect(nicknameIn("messages on the holy spirit by daddy")).toBe("Apostle Muyiwa Areo");
+    expect(nicknameIn("Daddy's teaching on prayer")).toBe("Apostle Muyiwa Areo");
+    expect(nicknameIn("what did Daddy G.O. say about vision")).toBe("Apostle Muyiwa Areo");
+    expect(nicknameIn("sermons on faith by our Mummy")).toBe("Pastor Temitope Areo");
+    expect(nicknameIn("MOMMY on marriage")).toBe("Pastor Temitope Areo");
+  });
+
+  it("ignores words that only contain a nickname, and the everyday dad or mum", () => {
+    expect(nicknameIn("sermons on faith")).toBeNull();
+    expect(nicknameIn("daddylonglegs")).toBeNull();
+    expect(nicknameIn("how to be a good dad")).toBeNull();
+    expect(nicknameIn("praying for my mum")).toBeNull();
+    expect(nicknameIn("")).toBeNull();
+  });
+});
+
+describe("removeNickname", () => {
+  it("drops the nickname and the 'by' or 'our' before it from a topic", () => {
+    expect(removeNickname("holy spirit by daddy")).toBe("holy spirit");
+    expect(removeNickname("daddy's teaching on prayer")).toBe("teaching on prayer");
+    expect(removeNickname("faith from our Mummy")).toBe("faith");
+    expect(removeNickname("vision daddy g.o.")).toBe("vision");
+  });
+
+  it("leaves a topic without a nickname alone", () => {
+    expect(removeNickname("holy spirit")).toBe("holy spirit");
   });
 });

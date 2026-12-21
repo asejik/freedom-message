@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import Groq from 'groq-sdk';
 import { supabase, SERMON_CARD_SELECT } from '@/lib/supabase';
 import type { SermonWithRelations } from '@/types/database';
-import { topicWords, rankSermons, resolvePreacher, groundAnswer } from '@/lib/search';
+import { topicWords, rankSermons, resolvePreacher, groundAnswer, nicknameIn, removeNickname } from '@/lib/search';
 import { recordError } from '@/lib/server/logs';
 
 const GROQ_TIMEOUT_MS = 15_000;
@@ -197,6 +197,14 @@ Example: "messages on the love commandment by pastor temi" -> {"topic": "love co
         } catch (groqErr) {
           console.warn("[SEARCH API WARN] Groq intent extraction failed, using raw query:", groqErr);
         }
+      }
+
+      // "Daddy" and "Mummy" are read from the visitor's own words: the AI sometimes misses them
+      // or returns a form resolvePreacher doesn't know, which then searched everyone (P10-07)
+      const nickname = nicknameIn(query);
+      if (nickname) {
+        intent.preacher = nickname;
+        intent.topic = removeNickname(intent.topic) || intent.topic;
       }
 
       setCachedIntent(cacheKey, intent);

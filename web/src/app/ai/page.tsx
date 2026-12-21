@@ -6,6 +6,7 @@ import { Loader2, X, Sparkles } from "lucide-react";
 import type { SermonWithRelations } from "@/types/database";
 import { findSermonByTitle } from "@/lib/search";
 import { isCrisisQuery } from "@/lib/crisis";
+import { CONTACT_EMAIL } from "@/components/layout/SiteFooter";
 import { CrisisHelp } from "@/components/ai/CrisisHelp";
 
 const THINKING_MESSAGES = [
@@ -233,6 +234,15 @@ export default function AskAIPage() {
                       <span>AI Answer</span>
                     </h3>
                     <FormattedAIAnswer text={answer} sermons={results} />
+                    <p className="text-white/60 text-xs sm:text-sm mt-4">
+                      AI answers can be wrong: listen to the sermon itself before relying on it.{" "}
+                      <a
+                        href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent("Ask AI feedback")}&body=${encodeURIComponent(`Question: ${submitted}\n\nWhat was wrong with the answer:\n`)}`}
+                        className="text-blue-400 underline underline-offset-4 hover:text-blue-300"
+                      >
+                        Not helpful? Tell us
+                      </a>
+                    </p>
                   </div>
                 </div>
               </div>

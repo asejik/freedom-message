@@ -69,6 +69,24 @@ export function resolvePreacher(name: string | null): string | null {
   return PREACHER_ALIASES[key] ?? name;
 }
 
+// Only the unmistakable nicknames: "dad", "mum" or "papa" in a question are usually
+// about the asker's own family, so those are left to the AI to judge.
+const NICKNAME = /\b(?:(?:by|from|of) )?(?:(?:our|my) )?(daddy|mummy|mommy)(?:'s|s)?(?: g ?\.? ?o\b\.?)?(?=\s|$|[^\w])/i;
+
+/**
+ * The preacher a question names by nickname ("by Daddy", "our Mummy's teaching"). Checked
+ * on the visitor's own words, because the AI sometimes misses it (P10-07).
+ */
+export function nicknameIn(question: string): string | null {
+  const match = NICKNAME.exec(question.replace(/[’‘]/g, "'"));
+  return match ? PREACHER_ALIASES[match[1].toLowerCase()] ?? null : null;
+}
+
+/** A topic without the nickname (and the "by our" before it), so the search isn't for the word "daddy". */
+export function removeNickname(topic: string): string {
+  return topic.replace(/[’‘]/g, "'").replace(NICKNAME, " ").replace(/\s+/g, " ").trim();
+}
+
 /**
  * The sermon an AI answer's title refers to, ignoring case, quotes and punctuation.
  * The AI may drop a title's date suffix, so a long enough prefix of the real title also matches.

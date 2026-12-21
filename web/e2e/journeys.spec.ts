@@ -83,6 +83,8 @@ test("sermon page shows details, and a favourite appears on the Favourites page"
   await expect(page.getByRole("heading", { level: 1, name: "Faith for Today" })).toBeVisible();
   await expect(page.getByText("A practical message on trusting God in everyday decisions.").filter({ visible: true }).first()).toBeVisible();
   await expect(page.getByText("Hebrews 11:1").filter({ visible: true }).first()).toBeVisible();
+  // AI-written sections say so (P10-02)
+  await expect(page.getByText(/written by AI from the sermon recording and may contain mistakes/).filter({ visible: true }).first()).toBeVisible();
 
   await page.getByRole("button", { name: "Save to Favourites" }).click();
   await expect(page.getByRole("button", { name: "Remove from Favourites" })).toBeVisible();
@@ -104,6 +106,11 @@ test("asking the AI shows an answer and matching sermons", async ({ page }) => {
   const titleLink = page.getByRole("link", { name: /Faith for Today.*opens in a new tab/ });
   await expect(titleLink).toHaveAttribute("href", `/sermons/${FAITH_SERMON.id}`);
   await expect(titleLink).toHaveAttribute("target", "_blank");
+
+  // The answer says it can be wrong (P10-02) and offers a way to report a bad one (P10-08)
+  await expect(page.getByText(/AI answers can be wrong/).filter({ visible: true }).first()).toBeVisible();
+  const feedback = page.getByRole("link", { name: /Tell us/ });
+  await expect(feedback).toHaveAttribute("href", /^mailto:info@citizensoflightchurch\.org\?subject=Ask%20AI%20feedback&body=.*how%20do%20I%20grow%20my%20faith/);
 });
 
 test("a question from someone in crisis shows people to call before any sermons", async ({ page }) => {

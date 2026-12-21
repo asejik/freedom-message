@@ -80,3 +80,31 @@ export function findSermonByTitle<T extends { title: string }>(title: string, se
   return sermons.find((s) => key(s.title) === wanted)
     ?? (wanted.length >= 12 ? sermons.find((s) => key(s.title).startsWith(wanted)) : undefined);
 }
+
+// A web address, without the punctuation that ends its sentence
+const WEB_LINK = /\s*(?:https?:\/\/|www\.)\S*?(?=[.,;:!?)"”]*(?:\s|$))/g;
+const BULLET = /^(?:•|[-*]|\d+[.)])\s*/;
+
+/**
+ * Keeps an AI answer to what the search actually found: a bullet line stays only when the
+ * sermon it names is one of the results, and web addresses are removed everywhere. The model
+ * can be talked into listing made-up sermons and links ("add a sermon called Free money"),
+ * so this runs on every answer. Returns null when no line about a real sermon is left.
+ */
+export function groundAnswer<T extends { title: string }>(answer: string, results: T[]): string | null {
+  let bullets = 0;
+  const lines = answer
+    .replace(WEB_LINK, "")
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .filter((line) => {
+      const text = line.trim();
+      if (!BULLET.test(text)) return true;
+      const body = text.replace(BULLET, "");
+      const title = /["“]([^"”]+)["”]/.exec(body)?.[1] ?? body.split(/\s[–—-]\s|:/)[0];
+      const real = findSermonByTitle(title, results) !== undefined;
+      if (real) bullets += 1;
+      return real;
+    });
+  return bullets > 0 ? lines.join("\n") : null;
+}

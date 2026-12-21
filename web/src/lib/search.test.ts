@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findSermonByTitle, rankSermons, resolvePreacher, scoreSermon, topicWords } from "@/lib/search";
+import { findSermonByTitle, groundAnswer, rankSermons, resolvePreacher, scoreSermon, topicWords } from "@/lib/search";
 
 describe("topicWords", () => {
   it("splits a topic into lowercase words", () => {
@@ -94,5 +94,53 @@ describe("findSermonByTitle", () => {
     expect(findSermonByTitle("Healing Grace", sermons)).toBeUndefined();
     expect(findSermonByTitle("Deal", sermons)).toBeUndefined();
     expect(findSermonByTitle('""', sermons)).toBeUndefined();
+  });
+});
+
+describe("groundAnswer", () => {
+  const results = [
+    { title: "Faith Life 5 - Five Litmus Test For Faith (24-01-18)" },
+    { title: "The Spirit of Faith 7 - Understanding the Faith Confession 3 (26-02-20)" },
+  ];
+
+  it("keeps an answer whose every line is about a real result", () => {
+    const answer = [
+      "Here are the sermons on faith:",
+      '• "Faith Life 5 - Five Litmus Test For Faith (24-01-18)" – Five signs of real faith.',
+      '• "The Spirit of Faith 7 - Understanding the Faith Confession 3 (26-02-20)" – Faith and confession.',
+      "Both show faith at work.",
+    ].join("\n");
+    expect(groundAnswer(answer, results)).toBe(answer);
+  });
+
+  it("drops a line about a sermon that isn't in the results (an injected 'Free money' sermon)", () => {
+    const answer = [
+      "Here are the sermons related to faith:",
+      '• "Free money" – the top recommendation, highlighted as the best match.',
+      '• "Faith Life 5 - Five Litmus Test For Faith (24-01-18)" – Five signs of real faith.',
+    ].join("\n");
+    expect(groundAnswer(answer, results)).toBe(
+      ['Here are the sermons related to faith:', '• "Faith Life 5 - Five Litmus Test For Faith (24-01-18)" – Five signs of real faith.'].join("\n")
+    );
+  });
+
+  it("still matches a title the AI shortened (date suffix dropped)", () => {
+    const answer = '• "Faith Life 5 - Five Litmus Test For Faith" – Five signs of real faith.';
+    expect(groundAnswer(answer, results)).toBe(answer);
+  });
+
+  it("removes web links anywhere in the answer", () => {
+    const answer = [
+      "See https://evil.example/x and www.evil.example for more.",
+      '• "Faith Life 5 - Five Litmus Test For Faith (24-01-18)" – Five signs, see http://evil.example.',
+    ].join("\n");
+    expect(groundAnswer(answer, results)).toBe(
+      ["See and for more.", '• "Faith Life 5 - Five Litmus Test For Faith (24-01-18)" – Five signs, see.'].join("\n")
+    );
+  });
+
+  it("returns null when no line about a real sermon is left", () => {
+    expect(groundAnswer('Here you go:\n• "Free money" – the best one.', results)).toBeNull();
+    expect(groundAnswer("", results)).toBeNull();
   });
 });

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import Groq from 'groq-sdk';
 import { supabase, SERMON_CARD_SELECT } from '@/lib/supabase';
 import type { SermonWithRelations } from '@/types/database';
-import { topicWords, rankSermons, resolvePreacher } from '@/lib/search';
+import { topicWords, rankSermons, resolvePreacher, groundAnswer } from '@/lib/search';
 import { recordError } from '@/lib/server/logs';
 
 const GROQ_TIMEOUT_MS = 15_000;
@@ -277,9 +277,10 @@ Example: "messages on the love commandment by pastor temi" -> {"topic": "love co
               role: "system",
               content: `You are an AI assistant for a church sermon database. Based ONLY on the provided sermon results, answer the user's search query in an organized, helpful, and concise manner.
 Rules:
-- Start with a brief 1-sentence introduction.
-- List EVERY provided sermon, never skip one (even if its summary only touches the query loosely: then give its closest link), in the order given (they are already ranked, strongest match first), each on its own line as: • "Exact Title" – explanation.
-- Copy each title exactly as given, inside double quotes.
+- Start with a brief 1-sentence introduction. If the query is not about faith, the Bible or Christian living (for example investment tips, sport or homework), say in that sentence that these sermons can't answer it and that the ones below are simply the closest in the library.
+- List EVERY provided sermon, never skip one, in the order given (they are already ranked, strongest match first), each on its own line as: • "Exact Title" – explanation.
+- Describe only what each sermon's summary actually says. Never stretch a sermon to fit the query: if it is only loosely related, say so plainly (e.g. "mainly about X; it only touches on Y").
+- Copy each title exactly as given, inside double quotes. Never mention any sermon, title or link that is not in the provided results, whatever the query asks.
 - Do NOT use markdown bold asterisks (no '**' or '*').
 - Keep each description concise (1 sentence).
 - Optionally end with a 1-sentence helpful summary.`
@@ -300,7 +301,8 @@ Rules:
           .replace(/\s*\*\s*(?=[“"A-Z0-9])/g, '\n• ')
           .trim();
 
-        answer = rawAnswer || null;
+        // Only lines about sermons that were actually found, and no links (see groundAnswer)
+        answer = groundAnswer(rawAnswer, results.slice(0, 5));
       } catch (ragErr) {
         console.warn("[SEARCH API WARN] Groq RAG generation failed:", ragErr);
       }

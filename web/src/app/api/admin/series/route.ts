@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient as createServerClient } from "@/utils/supabase/server";
 import { isMessagesAdmin } from "@/utils/supabase/admin";
 import { createClient } from "@supabase/supabase-js";
+import { guardedFetch } from "@/lib/live-write-guard";
 import type { Database, SeriesInsert } from "@/types/database";
 import { getErrorMessage } from "@/lib/utils";
 import { logAdminAction } from "@/lib/server/logs";
@@ -13,7 +14,8 @@ function getAdminClient() {
 
   if (supabaseUrl && serviceRoleKey) {
     return createClient<Database>(supabaseUrl, serviceRoleKey, {
-      auth: { persistSession: false }
+      auth: { persistSession: false },
+      global: { fetch: guardedFetch },
     });
   }
   return null;

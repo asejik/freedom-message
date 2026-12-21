@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient as createServerClient } from '@/utils/supabase/server';
 import { isMessagesAdmin } from '@/utils/supabase/admin';
 import { createClient } from '@supabase/supabase-js';
+import { guardedFetch } from '@/lib/live-write-guard';
 import { randomUUID } from 'crypto';
 import { getErrorMessage } from "@/lib/utils";
 import { detectImageMime } from "@/lib/images";
@@ -66,7 +67,8 @@ export async function POST(request: Request) {
     }
 
     const adminClient = createClient(supabaseUrl, serviceRoleKey, {
-      auth: { persistSession: false }
+      auth: { persistSession: false },
+      global: { fetch: guardedFetch },
     });
 
     const fileName = `${randomUUID()}.${safeExtension}`;

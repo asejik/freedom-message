@@ -117,6 +117,7 @@ export default function AskAIPage() {
   const [submitted, setSubmitted] = useState("");
   const [results, setResults] = useState<SermonWithRelations[] | null>(null);
   const [answer, setAnswer] = useState<string | null>(null);
+  const [answerUnavailable, setAnswerUnavailable] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [thinkingIndex, setThinkingIndex] = useState(0);
@@ -139,6 +140,7 @@ export default function AskAIPage() {
     setError(null);
     setResults(null);
     setAnswer(null);
+    setAnswerUnavailable(false);
     setSubmitted(query);
     try {
       const url = new URL("/api/search", window.location.origin);
@@ -148,6 +150,7 @@ export default function AskAIPage() {
       const json = await res.json();
       setResults(json.results ?? (Array.isArray(json) ? json : [])); // fallback in case old api format hits
       setAnswer(json.answer ?? null);
+      setAnswerUnavailable(json.answer_unavailable === true);
     } catch {
       setError("Something went wrong. Please try again.");
     } finally {
@@ -159,6 +162,7 @@ export default function AskAIPage() {
     setQuery("");
     setResults(null);
     setAnswer(null);
+    setAnswerUnavailable(false);
     setSubmitted("");
     setError(null);
   };
@@ -248,6 +252,12 @@ export default function AskAIPage() {
               </div>
             )}
             
+            {!answer && answerUnavailable && (
+              <p role="status" className="text-white/60 text-xs sm:text-sm max-w-4xl">
+                The AI answer isn&apos;t available right now. Try again in a minute; the sermons below are still the best matches.
+              </p>
+            )}
+
             <div>
               <p className="text-[#AAAAAA] text-xs sm:text-sm mb-4">
                 {results.length} dominant results for <span className="text-white font-semibold">"{submitted}"</span>

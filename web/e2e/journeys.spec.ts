@@ -113,6 +113,20 @@ test("asking the AI shows an answer and matching sermons", async ({ page }) => {
   await expect(feedback).toHaveAttribute("href", /^mailto:info@citizensoflightchurch\.org\?subject=Ask%20AI%20feedback&body=.*how%20do%20I%20grow%20my%20faith/);
 });
 
+test("when the AI is busy, the sermons still show with a note to try again", async ({ page }) => {
+  // Registered after mockBackend, so this answer wins for /api/search
+  await page.route("**/api/search**", (route) =>
+    route.fulfill({ json: { answer: null, answer_unavailable: true, results: [FAITH_SERMON] } })
+  );
+  await page.goto("/ai");
+
+  await page.getByPlaceholder("e.g. sermons about faith in difficult times...").fill("how do I grow my faith?");
+  await page.getByRole("button", { name: "Search" }).click();
+
+  await expect(page.getByText("Faith for Today").filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByText(/The AI answer isn't available right now/).filter({ visible: true }).first()).toBeVisible();
+});
+
 test("a question from someone in crisis shows people to call before any sermons", async ({ page }) => {
   await page.goto("/ai");
   const question = page.getByPlaceholder("e.g. sermons about faith in difficult times...");

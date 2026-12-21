@@ -4,6 +4,7 @@ import { supabase, SERMON_CARD_SELECT } from '@/lib/supabase';
 import type { SermonWithRelations } from '@/types/database';
 import { topicWords, rankSermons, resolvePreacher, groundAnswer, nicknameIn, removeNickname } from '@/lib/search';
 import { recordError } from '@/lib/server/logs';
+import { askFirstAvailableModel } from '@/lib/ai-fallback';
 
 const GROQ_TIMEOUT_MS = 15_000;
 
@@ -270,14 +271,17 @@ Example: "messages on the love commandment by pastor temi" -> {"topic": "love co
       results = safeTopic ? rankSermons(candidates, safeTopic, words).slice(0, 20) : candidates;
     }
 
-    // 5. Conversational RAG response
+    // 5. Conversational RAG response. gpt-oss-120b writes better answers, but on Groq's free tier
+    // it allows only about 3 a minute; when it's busy, gpt-oss-20b (its own allowance) answers (P12-02)
+    const ANSWER_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"];
     let answer = null;
+    let answerUnavailable = false;
     if (process.env.GROQ_API_KEY && results.length > 0) {
       try {
         const topContext = results.slice(0, 5).map(s => `- Title: "${s.title}"\nPreacher: ${s.preachers?.name}\nDate: ${s.date_preached}\nSummary: ${s.ai_summary}`).join("\n\n");
         
-        const ragCompletion = await groq.chat.completions.create({
-          model: "openai/gpt-oss-120b",
+        const ragCompletion = await askFirstAvailableModel(ANSWER_MODELS, (model) => groq.chat.completions.create({
+          model,
           reasoning_effort: "low",
           max_completion_tokens: 800, // includes reasoning tokens; answer is ~7 short lines
           messages: [
@@ -299,7 +303,8 @@ Rules:
             }
           ],
           temperature: 0.3,
-        });
+        // A busy first model goes straight to the next one instead of waiting out its retry delay
+        }, { maxRetries: model === ANSWER_MODELS.at(-1) ? 1 : 0 }));
 
         let rawAnswer = ragCompletion.choices[0].message.content || "";
         // Clean any accidental markdown asterisks or bullet formatting artifacts
@@ -313,6 +318,7 @@ Rules:
         answer = groundAnswer(rawAnswer, results.slice(0, 5));
       } catch (ragErr) {
         console.warn("[SEARCH API WARN] Groq RAG generation failed:", ragErr);
+        answerUnavailable = true;
       }
     }
 
@@ -322,7 +328,7 @@ Rules:
       return card;
     });
 
-    return NextResponse.json({ answer, results: cardResults });
+    return NextResponse.json({ answer, answer_unavailable: answerUnavailable, results: cardResults });
 
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);

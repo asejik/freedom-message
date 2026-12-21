@@ -127,7 +127,7 @@ type Row = Record<string, unknown>;
  * overview depends on: one request returns at most 1,000 rows (`range` picks the page),
  * and `count: "exact"` reports the full number of matching rows.
  */
-function fakeDatabase(tables: Record<string, Row[]>, failingTables: string[] = []) {
+function fakeDatabase(tables: Record<string, Row[]>, failingTables: string[] = [], selected: Record<string, string[]> = {}) {
   const MAX_ROWS = 1000;
   return {
     from(table: string) {
@@ -137,7 +137,8 @@ function fakeDatabase(tables: Record<string, Row[]>, failingTables: string[] = [
       let start = 0;
       let end = Infinity;
       const query = {
-        select(_columns: string, options?: { count?: string; head?: boolean }) {
+        select(columns: string, options?: { count?: string; head?: boolean }) {
+          (selected[table] ??= []).push(columns);
           head = options?.head === true;
           wantCount = options?.count === "exact";
           return query;
@@ -152,6 +153,14 @@ function fakeDatabase(tables: Record<string, Row[]>, failingTables: string[] = [
         },
         eq(column: string, value: unknown) {
           rows = rows.filter((row) => row[column] === value);
+          return query;
+        },
+        not(column: string, operator: string, value: unknown) {
+          if (operator === "is" && value === null) rows = rows.filter((row) => row[column] !== null && row[column] !== undefined);
+          return query;
+        },
+        neq(column: string, value: unknown) {
+          rows = rows.filter((row) => row[column] !== value);
           return query;
         },
         gte(column: string, value: string) {
@@ -230,6 +239,16 @@ describe("fetchOverviewStats", () => {
 
     expect(stats.metrics.totalEngagement.weekly).toBe(0);
     expect(stats.health.totalSermons).toBe(1);
+  });
+
+  it("counts written summaries without downloading their text (P12-01: it was 2.1 MB a load)", async () => {
+    const selected: Record<string, string[]> = {};
+    const sermons = [sermonRow(1), sermonRow(2), sermonRow(3, { ai_summary: "" }), sermonRow(4)];
+    const stats = await fetchOverviewStats(fakeDatabase({ sermons }, [], selected));
+
+    expect(stats.health.withAiSummary).toBe(2);
+    expect(stats.health.aiSummaryPercent).toBe(50);
+    expect(selected.sermons.some((columns) => columns.includes("ai_summary"))).toBe(false);
   });
 
   it("fails rather than showing partial numbers when the sermons can't be read", async () => {

@@ -220,7 +220,7 @@ export async function fetchOverviewStats(supabase: SupabaseClient<Database>): Pr
   const { data: sermonsData, error: sermonsErr } = await readAllRows((from, to) =>
     supabase
       .from("sermons")
-      .select("id, title, date_preached, play_count, download_count, view_count, ai_summary, key_verses, ai_tags, artwork_url, preachers(name), series(name)")
+      .select("id, title, date_preached, play_count, download_count, view_count, key_verses, ai_tags, artwork_url, preachers(name), series(name)")
       .order("id")
       .range(from, to)
   );
@@ -277,14 +277,26 @@ export async function fetchOverviewStats(supabase: SupabaseClient<Database>): Pr
   const topDownloaded = extractTopSermons(sermons, "download_count", 3);
   const topViewed = extractTopSermons(sermons, "view_count", 3);
 
+  // Summaries are counted by the database: downloading their text only to check for blanks
+  // was 2.1 MB of the 3 MB this dashboard read on every load (P12-01)
+  const { count: summaryCount, error: summaryErr } = await supabase
+    .from("sermons")
+    .select("id", { count: "exact", head: true })
+    .not("ai_summary", "is", null)
+    .neq("ai_summary", "");
+  if (summaryErr) {
+    throw new Error(`Failed to count sermon summaries: ${summaryErr.message}`);
+  }
+
   const health = calculateHealthStats(
     sermons.map((s) => ({
-      ai_summary: (s as unknown as HealthCheckRow).ai_summary,
       key_verses: (s as unknown as HealthCheckRow).key_verses,
       ai_tags: (s as unknown as HealthCheckRow).ai_tags,
       artwork_url: (s as unknown as HealthCheckRow).artwork_url,
     }))
   );
+  health.withAiSummary = summaryCount ?? 0;
+  health.aiSummaryPercent = health.totalSermons ? Math.round((health.withAiSummary / health.totalSermons) * 100) : 0;
 
   // 3. Count series & preachers
   const { count: seriesCount } = await supabase.from("series").select("*", { count: "exact", head: true });

@@ -9,7 +9,7 @@ const listed: string[] = JSON.parse(readFileSync(join(dir, "material-symbols.jso
 
 describe("self-hosted icon font", () => {
   it("was rebuilt after the last change to the icon list (run `npm run icons`)", () => {
-    const builtWith = readFileSync(join(dir, "material-symbols-outlined.icons.txt"), "utf8").trim().split("\n");
+    const builtWith = readFileSync(join(dir, "material-symbols-outlined.icons.txt"), "utf8").trim().split(/\r?\n/);
     expect(builtWith).toEqual(listed);
   });
 

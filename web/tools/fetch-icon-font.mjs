@@ -26,5 +26,5 @@ const font = Buffer.from(await fontResponse.arrayBuffer());
 if (font.subarray(0, 4).toString("latin1") !== "wOF2") throw new Error("Download is not a woff2 font");
 
 writeFileSync(join(fontsDir, "material-symbols-outlined.woff2"), font);
-writeFileSync(join(fontsDir, "material-symbols-outlined.icons.txt"), icons.join("\n") + "\n");
+writeFileSync(join(fontsDir, "material-symbols-outlined.built.json"), JSON.stringify({ builtWith: icons }, null, 2) + "\n");
 console.log(`Icon font rebuilt: ${icons.length} icons, ${(font.length / 1024).toFixed(1)} KB`);
